@@ -34,6 +34,12 @@ const val KEY_PUSH_CHAT_CALENDAR_ID = "chatCalendarId"
 /** Step 50：通知 → MainActivity へ渡す依頼書（Intent）に付ける、トーク画面のカレンダー id の名札（grammar §8-(150)） */
 const val EXTRA_CHAT_CALENDAR_ID = "com.example.kotonowa.CHAT_CALENDAR_ID"
 
+/** Step 51-I：DM の通知だけに載っている「どの DM の部屋か」の名札（Functions の KEY_PUSH_DM_CHAT_ID と同じ綴り） */
+const val KEY_PUSH_DM_CHAT_ID = "dmChatId"
+
+/** Step 51-I：通知 → MainActivity へ渡す依頼書に付ける、DM の部屋の id の名札（EXTRA_CHAT_CALENDAR_ID と同じ考え方） */
+const val EXTRA_DM_CHAT_ID = "com.example.kotonowa.DM_CHAT_ID"
+
 /**
  * プッシュ通知を受け取る係（Step 42。grammar §8-(136)）。
  *
@@ -95,13 +101,19 @@ class KotonowaMessagingService : FirebaseMessagingService() {
         //   無ければ null のままでよいので、?: は付けない）
         val chatCalendarId = message.data[KEY_PUSH_CHAT_CALENDAR_ID]
 
-        showNotification(title, body, chatCalendarId)
+        // Step 51-I：DM の通知なら、どの DM の部屋か。グループ・予定・招待の通知には載っていないので null
+        // TODO(51-I-1) 誰の：届いた中身の表〔箱〕message.data の ／ 何をする：名札〔箱〕KEY_PUSH_DM_CHAT_ID の値を取り出す
+        //   お手本はすぐ上の chatCalendarId の行（名札だけ違う）
+        val dmChatId = message.data[KEY_PUSH_DM_CHAT_ID]
+
+        showNotification(title, body, chatCalendarId, dmChatId)
     }
 
     /**
      * @param chatCalendarId チャットの通知なら、そのカレンダーの id（Step 50）。押されたらそのトーク画面を開く。null ならアプリを開くだけ
+     * @param dmChatId DM の通知なら、その DM の部屋の id（Step 51-I）。押されたらその DM を開く
      */
-    private fun showNotification(title: String, body: String, chatCalendarId: String?) {
+    private fun showNotification(title: String, body: String, chatCalendarId: String?, dmChatId: String?) {
         // Android 13 以降は許可が無いと出せない（grammar §8-(100)。ReminderWorker と同じ）
         val granted = ContextCompat.checkSelfPermission(
             this,
@@ -119,6 +131,12 @@ class KotonowaMessagingService : FirebaseMessagingService() {
             if (chatCalendarId != null) {
                 // TODO(50-F-2) 依頼書に、名札 EXTRA_CHAT_CALENDAR_ID で chatCalendarId を書き添える（putExtra(名札, 値)。§8-(150)）
                 putExtra(EXTRA_CHAT_CALENDAR_ID, chatCalendarId)
+            }
+            // Step 51-I：DM の通知なら、依頼書に「この DM を開いて」を書き添える
+            if (dmChatId != null) {
+                // TODO(51-I-2) 依頼書に、名札〔箱〕EXTRA_DM_CHAT_ID で dmChatId〔箱〕を書き添える
+                //   お手本はすぐ上の putExtra(EXTRA_CHAT_CALENDAR_ID, chatCalendarId)（名札と値だけ違う）
+                putExtra(EXTRA_DM_CHAT_ID,dmChatId)
             }
         }
         val pendingIntent = PendingIntent.getActivity(

@@ -948,7 +948,7 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 | 51-F | トーク画面を DM でも開く（`Routes` の `dm_room/{chatId}`・頭脳の題名） | ✅ 11-27（51-F-7 の直しは Claude。ビルド通過・school の題名と発言が今までどおり出ることを adb で確認。DM 側は 51-G 後） |
 | 51-G | メンバー画面の他の人の行に［メッセージ］ | ✅ 11-27（51-G-5・7〜11 の直しは Claude。Claude が adb で test → `+tester` の DM を開き、題名に相手のメール・「戻る」でメンバー画面・2 回目は既存の部屋が開く、`PERMISSION_DENIED` 0 件） |
 | 51-H | トーク一覧にグループと DM を混ぜて、新しい発言の順に並べる | ✅ 11-30（A 窓口 `observeMyGroupChats`・`GroupChat`／B `ChatListRow`・`combine`／C 行の 2 段・時刻・行き先の `when`。直しは 51-H-2・8〜11 を Claude。C は一発で正解。adb で DM の行から DM が開く・DM で送ると関数が部屋に写し DM の行が school より上に「14:37」で上がることを確認、`PERMISSION_DENIED` 0 件） |
-| 51-I | DM の通知を押したらその DM を開く | |
+| 51-I | DM の通知を押したらその DM を開く | ✅ 11-30（50-F の道を DM 用にもう 1 本：`dmChatId` → `EXTRA_DM_CHAT_ID` → `openDmChatId` → `dmRoom`。4 か所とも一発で正解。実機は 51-J） |
 | 51-J | 実機確認 | |
 
 - 51-A で踏んだところ：`Group(val chatRoomId: ChatRoomId)`（札の中に札。`calendarId` がどこにも無い）、`Direct(val chat: DirectChat)`（部屋を丸ごと。住所や通知には id の文字しか無い）、

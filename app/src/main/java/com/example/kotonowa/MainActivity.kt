@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.example.kotonowa.data.remote.EXTRA_CHAT_CALENDAR_ID
+import com.example.kotonowa.data.remote.EXTRA_DM_CHAT_ID
 import com.example.kotonowa.presentation.navigation.KotonowaNavHost
 import com.example.kotonowa.ui.theme.KotonowaTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -35,6 +36,16 @@ class MainActivity : ComponentActivity() {
             if (savedInstanceState == null) {
                 // TODO(50-F-3) 誰の：この Activity を開いた依頼書（intent）の ／ 何をする：名札 EXTRA_CHAT_CALENDAR_ID の文字を読む（getStringExtra(名札)）
                 intent.getStringExtra(EXTRA_CHAT_CALENDAR_ID)
+            } else {
+                null
+            }
+
+        // Step 51-I：DM の通知から開かれたなら、依頼書に書き添えられた DM の部屋の id（すぐ上と同じ考え方）
+        val dmChatIdFromNotification: String? =
+            if (savedInstanceState == null) {
+                // TODO(51-I-3) 誰の：この Activity を開いた依頼書〔箱〕intent の ／ 何をする：名札〔箱〕EXTRA_DM_CHAT_ID の文字を読む〔係〕
+                //   お手本はすぐ上の intent.getStringExtra(EXTRA_CHAT_CALENDAR_ID)（名札だけ違う）
+                intent.getStringExtra(EXTRA_DM_CHAT_ID)
             } else {
                 null
             }
@@ -61,12 +72,16 @@ class MainActivity : ComponentActivity() {
                 // これから開くトーク（Step 50。Claude が書いた）。開いたら null に戻す。
                 // rememberSaveable は画面を回しても覚えている remember（開き終わった null のまま保つ。grammar §8-(150)）
                 var chatToOpen by rememberSaveable { mutableStateOf(chatCalendarIdFromNotification) }
+                // これから開く DM（Step 51-I。Claude が書いた。すぐ上の chatToOpen と同じ形）
+                var dmToOpen by rememberSaveable { mutableStateOf(dmChatIdFromNotification) }
 
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     KotonowaNavHost(
                         modifier = Modifier.padding(innerPadding),
                         openChatCalendarId = chatToOpen,
                         onChatOpened = { chatToOpen = null },
+                        openDmChatId = dmToOpen,
+                        onDmOpened = { dmToOpen = null },
                     )
                 }
             }
