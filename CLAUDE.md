@@ -947,7 +947,7 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 | 51-E | Functions：DM の新着通知＋グループ・DM の `lastMessageText` / `lastMessageAt` を書く（Claude）＋公開 | ✅ 11-25 公開済み（school で送る→部屋に写る→消す→1 つ前に戻る、をコンソールで確認。DM の通知は 51-J） |
 | 51-F | トーク画面を DM でも開く（`Routes` の `dm_room/{chatId}`・頭脳の題名） | ✅ 11-27（51-F-7 の直しは Claude。ビルド通過・school の題名と発言が今までどおり出ることを adb で確認。DM 側は 51-G 後） |
 | 51-G | メンバー画面の他の人の行に［メッセージ］ | ✅ 11-27（51-G-5・7〜11 の直しは Claude。Claude が adb で test → `+tester` の DM を開き、題名に相手のメール・「戻る」でメンバー画面・2 回目は既存の部屋が開く、`PERMISSION_DENIED` 0 件） |
-| 51-H | トーク一覧にグループと DM を混ぜて、新しい発言の順に並べる | |
+| 51-H | トーク一覧にグループと DM を混ぜて、新しい発言の順に並べる | 🔧 A（窓口 `observeMyGroupChats`・`GroupChat`）✅ 11-30（51-H-2 の直しは Claude）／ B（`ChatListRow`・`combine`）✅ 11-30（51-H-8〜11 の直しは Claude。一覧に school → 👤 DM の順で出ることを adb で確認）／ C 画面 |
 | 51-I | DM の通知を押したらその DM を開く | |
 | 51-J | 実機確認 | |
 
@@ -970,6 +970,11 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 - 51-G：頭脳は部屋の id を合図（`openedChatId`）に置くだけ、画面が `LaunchedEffect` で気づいて `onOpenDm(id)` → `onDmOpened()` で下ろす（Step 17 の `isSaved` と同じ分担）。
   踏んだところ：`openingDmUid = myUid`（自分の uid。**ビルドが通り**、押した行が「開いています…」にならない）、51-G-4 の旗の行に窓口の呼び出しを書いた、
   `navigate(Routes.DM_ROOM)`（**型紙のまま**。ビルドが通り `{chatId}` という部屋へ行く。`navigate` には id を差し込む `dmRoom(id)`）、`!uiState.members`（全員の並びに `!`）、`onMessage(member.uid)`（行の人まるごとが要る）
+- 51-H の設計（2026-11-27 にユーザーが選択）：グループの最後の発言は `Calendar` に足さず、チャットの窓口に `observeMyGroupChats` ＋ `GroupChat`（`DirectChat` と同じ形）を新設。
+  行は「名前＋最後の発言＋時刻（今日なら 14:05、前の日なら 11/26）」、左の丸はグループ＝カレンダーの色・DM＝人の絵文字
+- 学び方（2026-11-27 にユーザーが選択）：ヒント・答え・レビューで名前に〔型〕〔箱〕〔係〕〔呼び鈴〕の札を付ける（grammar §★）
+- 51-H-B で踏んだところ：`combine` の 2 本目に 1 本目と同じ `observeMyGroupChats`（**ビルドが通る**。`directs` という名前でも中身はグループになり、`chat.name` の間違いまで隠れた）、
+  `val`＋全角スペース＋名前（Hilt が `error.NonExistentClass` と言う）、`groupRows.distinct() { row -> row.task.dueAt }`（別の係・お手本の箱名のまま）
 
 #### Step 50 の内訳（② 消す・新着の通知）
 

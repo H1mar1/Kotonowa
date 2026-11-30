@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.navigation
 
+import com.example.kotonowa.domain.model.ChatRoomId
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
@@ -226,7 +227,10 @@ fun KotonowaNavHost(
             ChatListScreen(
                 // TODO(49-F-4) 誰の：地図の係（navController）の ／ 何をする：押された行の id を差し込んだトーク画面の住所へ行く
                 //   住所は 49-F-3 の chatRoom で作る。お手本は TASKS の onItemClick（scheduleDetail が chatRoom に変わる）
-                onRoomClick = { id -> navController.navigate(Routes.chatRoom(id)) },
+                // 51-H-B の間の仮置き：グループの行だけ開く（DM の行は押しても何も起きない）。51-H-C で札の種類ごとに行き先を分ける
+                onRoomClick = { roomId ->
+                    if (roomId is ChatRoomId.Group) navController.navigate(Routes.chatRoom(roomId.calendarId))
+                },
                 bottomBar = {
                     MainBottomBar(
                         // TODO(49-F-5) ここはチャット画面。選ばれているのはどのタブか（TASKS の bottomBar と比べる）
