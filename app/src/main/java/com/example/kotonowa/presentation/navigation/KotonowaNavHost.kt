@@ -134,6 +134,10 @@ fun KotonowaNavHost(
     openChatCalendarId: String? = null,
     // Step 50：トークを開き終わったら鳴らす（MainActivity が null に戻す）
     onChatOpened: () -> Unit = {},
+    // Step 51-I：DM の通知から開かれたときの、開きたい DM の部屋の id（無ければ null）
+    openDmChatId: String? = null,
+    // Step 51-I：DM を開き終わったら鳴らす（MainActivity が null に戻す）
+    onDmOpened: () -> Unit = {},
 ) {
     NavHost(
         navController = navController,
@@ -185,6 +189,17 @@ fun KotonowaNavHost(
                 //   49-F-4 で書いた onRoomClick の中身と同じ 1 行
                 navController.navigate(Routes.chatRoom(id))
                 onChatOpened()
+            }
+
+            // Step 51-I：DM の通知から開かれたら、同じくホームに着いたところで DM のトーク画面へ進む（すぐ上と同じ形。Claude が書いた）
+            // 履歴は [HOME, CHAT_LIST, DM_ROOM]（「戻る」でトーク一覧 → ホーム）
+            LaunchedEffect(openDmChatId) {
+                val id = openDmChatId ?: return@LaunchedEffect
+                navController.navigateToTab(MainTab.CHAT)
+                // TODO(51-I-4) 誰の：地図の係〔箱〕navController の ／ 何をする：id を差し込んだ DM の住所へ行く
+                //   お手本はすぐ上の navController.navigate(Routes.chatRoom(id))。住所を作る〔係〕を 51-F-2 の dmRoom に変える
+                navController.navigate(Routes.dmRoom(id))
+                onDmOpened()
             }
 
             CalendarScreen(
