@@ -1616,6 +1616,25 @@ if (uiState.deleteTarget != null) {
 ⚠️ `AlertDialog` は自分では閉じない。［消す］を押しても、頭脳が `deleteTarget = null` に戻すまで出たまま。
 閉じ忘れると、消し終わったのにダイアログが残る（`confirmDelete` の `onSuccess` / `onFailure` の両方で `null` に戻しているのはこのため）。
 
+### (154) 長い文字を 1 行で「…」と切る — `maxLines` / `overflow = TextOverflow.Ellipsis`（2026-11-30、Step 51-H-C で追記）
+
+```kotlin
+Text(
+    row.title,
+    maxLines = 1,                         // 何行まで出すか
+    overflow = TextOverflow.Ellipsis,     // 入りきらないときの切り方：最後を「…」にする
+    modifier = Modifier.weight(1f),       // 名前は残りの幅いっぱい（右の時刻のぶんを空けておく）
+)
+```
+
+| 書き方 | 札 | 意味 |
+|---|---|---|
+| `maxLines = 1` | 〔箱〕に渡す値 | 文字が長くても 1 行までしか使わない。書かないと何行でも折り返す |
+| `overflow = TextOverflow.Ellipsis` | `TextOverflow` は〔型〕、`Ellipsis` はその中の決まった値 | 入りきらない分を「…」にする。Ellipsis（イリプシス）＝英語で「省略記号」 |
+| `Modifier.weight(1f)` | | 同じ `Row` の中の残りの幅を全部もらう（§3-(96)）。名前にこれを付けると、右端の時刻は自分の幅だけ取り、名前が長くても押し出されない |
+
+💡 トーク一覧では、DM の名前がメールアドレスのままだと長く、時刻を右端から押し出してしまう。`weight(1f)` ＋ `maxLines = 1` ＋ `Ellipsis` の 3 つ組で「名前は縮む・時刻は必ず見える」にしている。
+
 ## §4 その他
 
 ### ⑮ `?:` — エルビス演算子
