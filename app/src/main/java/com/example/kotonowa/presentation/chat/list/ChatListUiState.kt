@@ -1,20 +1,39 @@
 package com.example.kotonowa.presentation.chat.list
 
-import com.example.kotonowa.domain.model.Calendar
+import com.example.kotonowa.domain.model.ChatRoomId
+import java.time.Instant
 
 /**
- * トーク一覧の状態（Step 49-E）。画面はこれを見て描くだけ。
+ * トーク一覧の 1 行（Step 51-H）。グループのトークも DM も、この同じ形にそろえて 1 つの並びに混ぜる。
  *
- * ① ではグループのトークだけなので、行＝自分が入っている共有カレンダー 1 つ。
- * ③ で DM が入ったら、行の型を「グループか DM か」を持てる形に作り替える。
+ * 頭脳（[ChatListViewModel]）が GroupChat / DirectChat から作る。画面は「グループか DM か」を気にせず、
+ * この形を描くだけ（行き先だけは roomId の種類で分かれる。51-H-C）。
  *
- * @property rooms トークの行（自分が入っている共有カレンダー）
+ * @property roomId 押したときに開くトーク（グループ＝Group(カレンダーの id)、DM＝Direct(部屋の id)）
+ * @property title 行の名前（グループ＝カレンダー名、DM＝相手の名前）
+ * @property color 左の丸の色（グループ＝カレンダーの色）。DM は色を持たないので null（画面は人の絵文字を出す）
+ * @property lastMessageText 最後の発言の本文。まだ誰も話していなければ null
+ * @property lastMessageAt 最後の発言の時刻。並べる順番にも使う
+ */
+data class ChatListRow(
+    val roomId: ChatRoomId,
+    val title: String,
+    val color: String?,
+    val lastMessageText: String?,
+    val lastMessageAt: Instant?,
+)
+
+/**
+ * トーク一覧の状態（Step 49-E → 51-H）。画面はこれを見て描くだけ。
+ *
+ * @property rows トークの行（グループと DM を混ぜて、最後の発言の新しい順）
  * @property isLoading 最初の読み込み中か（開いた瞬間に見張りが始まるので true 始まり。Step 31 と同じ）
  * @property errorMessage 読めなかったときの一言
  */
 data class ChatListUiState(
-    // TODO(49-E-1) トークの行。型はカレンダー（Calendar）の並び、最初は空の並び（49-D-1 と同じ形。中身の型だけ違う）
-    val rooms: List<Calendar> = emptyList(),
+    // TODO(51-H-6) トークの行。〔型〕は「すぐ上の ChatListRow の並び」、最初は空の並び
+    //   49-E-1 の val rooms: List<Calendar> = emptyList() と同じ形。< > の中の〔型〕と名前が変わる
+    val rows: List<ChatListRow> = emptyList(),
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
 )

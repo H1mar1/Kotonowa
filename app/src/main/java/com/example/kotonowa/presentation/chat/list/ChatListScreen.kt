@@ -28,8 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.kotonowa.domain.model.Calendar
-import com.example.kotonowa.domain.model.CalendarType
+import com.example.kotonowa.domain.model.ChatRoomId
 import com.example.kotonowa.ui.theme.KotonowaTheme
 import java.time.Instant
 
@@ -38,12 +37,12 @@ import java.time.Instant
  *
  * 下のタブの 3 つ目「チャット」の行き先（49-F）。タブの画面なので「戻る」は置かない（タスク画面と同じ）。
  *
- * @param onRoomClick 行が押されたら、そのカレンダーの id を添えて鳴らす呼び鈴（NavHost がトーク画面へ行く）
+ * @param onRoomClick 行が押されたら、そのトークの札（グループか DM か）を添えて鳴らす呼び鈴（行き先は NavHost が札の種類で決める。51-H）
  * @param bottomBar 画面の下に置く部品（49-F で「カレンダー／タスク／チャット」のタブを渡す）
  */
 @Composable
 fun ChatListScreen(
-    onRoomClick: (String) -> Unit,
+    onRoomClick: (ChatRoomId) -> Unit,
     modifier: Modifier = Modifier,
     bottomBar: @Composable () -> Unit = {},
     viewModel: ChatListViewModel = hiltViewModel(),
@@ -64,7 +63,7 @@ fun ChatListScreen(
 @Composable
 private fun ChatListContent(
     uiState: ChatListUiState,
-    onRoomClick: (String) -> Unit,
+    onRoomClick: (ChatRoomId) -> Unit,
     modifier: Modifier = Modifier,
     bottomBar: @Composable () -> Unit = {},
 ) {
@@ -89,8 +88,8 @@ private fun ChatListContent(
                 )
 
                 // TODO(49-E-5) 空っぽの案内を出す条件：トークの行（uiState.rooms）が空か（49-D の「まだ発言はありません」の枝と同じ形）
-                uiState.rooms.isEmpty() -> Text(
-                    "共有カレンダーに入ると、ここにそのカレンダーのトークが出ます",
+                uiState.rows.isEmpty() -> Text(
+                    "共有カレンダーに入るか、メンバー画面の［メッセージ］から話しかけると、ここにトークが出ます",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .align(Alignment.Center)
@@ -98,10 +97,9 @@ private fun ChatListContent(
                 )
 
                 else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(uiState.rooms, key = { calendar -> calendar.id }) { calendar ->
-                        // TODO(49-E-6) 押されたら：誰の：呼び鈴 onRoomClick を ／ 何をする：このカレンダーの id を添えて鳴らす
-                        //   値を添えるので { } で包む（§1-(78) の②。カレンダー一覧の 34-B-4 と同じ形）
-                        RoomRow(calendar = calendar, onClick = { onRoomClick(calendar.id) })
+                    // 行の見分けは札（roomId）。グループと DM で id が重なることは無いが、札ごと使うと種類も込みで見分けられる（§3-(66)）
+                    items(uiState.rows, key = { row -> row.roomId.toString() }) { row ->
+                        RoomRow(row = row, onClick = { onRoomClick(row.roomId) })
                     }
                 }
             }
@@ -110,12 +108,12 @@ private fun ChatListContent(
 }
 
 /**
- * トーク一覧の 1 行。左にカレンダーの色の丸、右に名前。
- * ④ で未読の赤い点、新しい発言のひとことを足す予定。
+ * トーク一覧の 1 行。左にカレンダーの色の丸（DM は人の絵文字）、右に名前。
+ * 51-H-C で、最後の発言と時刻を足す。④ で未読の赤い点を足す予定。
  */
 @Composable
 private fun RoomRow(
-    calendar: Calendar,
+    row: ChatListRow,
     onClick: () -> Unit,
 ) {
     Card(
@@ -129,22 +127,28 @@ private fun RoomRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(16.dp),
         ) {
-            // カレンダーの色の丸（作成画面の色選びと同じ変換。grammar §3-(115)）
-            Surface(
-                shape = CircleShape,
-                color = Color(calendar.color.toColorInt()),
-                modifier = Modifier.size(16.dp),
-            ) {}
-            Text(calendar.name, style = MaterialTheme.typography.titleMedium)
+            // グループ＝カレンダーの色の丸（作成画面の色選びと同じ変換。grammar §3-(115)）／ DM＝人の絵文字
+            val color = row.color
+            if (color != null) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(color.toColorInt()),
+                    modifier = Modifier.size(16.dp),
+                ) {}
+            } else {
+                Text("👤", style = MaterialTheme.typography.labelMedium)
+            }
+            Text(row.title, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
 
 // ---- Preview ----
 
-private val PREVIEW_ROOMS = listOf(
-    Calendar("1", "school", "me", CalendarType.SHARED, "#4CAF50", Instant.parse("2026-09-01T00:00:00Z")),
-    Calendar("2", "家族", "other", CalendarType.SHARED, "#2196F3", Instant.parse("2026-09-10T00:00:00Z")),
+private val PREVIEW_ROWS = listOf(
+    ChatListRow(ChatRoomId.Direct("a_b"), "田中", null, "あとで送るね", Instant.parse("2026-11-30T05:05:00Z")),
+    ChatListRow(ChatRoomId.Group("1"), "school", "#4CAF50", "明日の時間割は？", Instant.parse("2026-11-29T10:00:00Z")),
+    ChatListRow(ChatRoomId.Group("2"), "家族", "#2196F3", null, null),
 )
 
 @Preview(showBackground = true, name = "トークあり")
@@ -152,7 +156,7 @@ private val PREVIEW_ROOMS = listOf(
 private fun ChatListPreview() {
     KotonowaTheme {
         ChatListContent(
-            uiState = ChatListUiState(rooms = PREVIEW_ROOMS, isLoading = false),
+            uiState = ChatListUiState(rows = PREVIEW_ROWS, isLoading = false),
             onRoomClick = {},
         )
     }

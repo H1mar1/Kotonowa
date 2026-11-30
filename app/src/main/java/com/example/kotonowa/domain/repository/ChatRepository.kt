@@ -3,6 +3,7 @@ package com.example.kotonowa.domain.repository
 import com.example.kotonowa.domain.model.ChatMessage
 import com.example.kotonowa.domain.model.ChatRoomId
 import com.example.kotonowa.domain.model.DirectChat
+import com.example.kotonowa.domain.model.GroupChat
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -56,6 +57,14 @@ interface ChatRepository {
      */
     // TODO(51-C-2) 戻り値の型：DM の部屋（DirectChat）の並びが流れてくる管（すぐ上の observeMessages と同じ形。中身の型だけ違う）
     fun observeMyDirectChats(myUid: String): Flow<List<DirectChat>>
+
+    /**
+     * 自分が入っている共有カレンダーのトーク（グループ）の並びを見張る（トーク一覧に出す。51-H）。
+     * 誰かが話して最後の発言が変わる（51-E の関数が書く）たびに流れてくる。
+     */
+    // TODO(51-H-2) 戻り値の〔型〕：グループのトーク（GroupChat）の並びが流れてくる管
+    //   すぐ上の observeMyDirectChats と同じ形。< > の中の〔型〕だけ違う
+    fun observeMyGroupChats(myUid: String): Flow<List<GroupChat>>
 
     /**
      * DM の部屋 1 つを 1 回だけ読む（Step 51-F。トーク画面の上のバーに相手の名前を出すため）。

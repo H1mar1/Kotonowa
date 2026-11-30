@@ -29,11 +29,51 @@
 - 大文字始まり／小文字始まりの区別（§1-⑧）は混乱の元なので、該当したら毎回触れる
 - 英語のエラーメッセージは**日本語に訳してから**原因を説明する
 
+### 名前に「4 種類の札」を付ける（2026-11-27 にユーザーが選択）
+
+穴埋めのヒント・答え・レビューでは、出てくる名前に **§★ の札（〔型〕〔箱〕〔係〕〔呼び鈴〕）** を付ける。
+ユーザーのつまずきの大半は文法ではなく「この名前は何の種類か」の取り違えで、しかも**ビルドが通ることが多い**ため。
+間違いを指摘するときも「〔型〕を書いたが、ここは〔箱〕が要る」の形で、札どうしのずれとして説明する。
+
 ### やってはいけないこと
 
 - 「よくある書き方です」「お決まりです」で済ませる
 - 説明なしにコードだけ貼る
 - 「§1 に書いてあるので参照して」とだけ言って本文で触れない
+
+---
+
+## §★ 名前の 4 種類 — まず「何の種類か」を見分ける（2026-11-27 追記）
+
+コードに出てくる名前は、ほぼ次の 4 種類のどれか。**穴を埋める前に、そこに入るのがどの種類かを決める**と、取り違えが減る。
+ヒントや答えでは、名前の後ろに〔型〕〔箱〕〔係〕〔呼び鈴〕の札を付けて示す。
+
+| 札 | 何か | 見分け方 | 例（このアプリ） |
+|---|---|---|---|
+| 〔型〕 | 「どんな形のものか」の**種類の名前**。中身は持たない | **大文字始まり**（§1-⑧）。`: ` の右・`< >` の中・`is` の右に来る。`ChatRoomId.Group(…)` のように `( )` を付けると、その形の**値を作る** | `String`、`MemberItem`、`ChatRoomId.Direct`、`ChatRepository` |
+| 〔箱〕 | 中身（値）が**入っているもの**。`val` / `var` / 引数で作られる | 小文字始まり。`=` の右・`( )` の中にそのまま書ける。`.` で中身を取り出せる（`member.uid`） | `myUid`、`member`、`calendarId`、`uiState`、`chatRepository`（中身は窓口の人） |
+| 〔係〕 | **仕事をする関数**。`( )` を付けると動いて、答えを返す | 小文字始まりで、後ろに `( )`。`fun 名前(…)` で作られる。たいてい「誰の」係か（`chatRepository.openDirectChat(…)`）が左に付く | `openDirectChat(…)`、`getDirectChat(…)`、`dmRoom(id)`、`update { }` |
+| 〔呼び鈴〕 | **係をまだ動かさずに持ち歩く**もの。型は `() -> Unit` や `(String) -> Unit` | `( )` を付けずに渡す（`onClick = onInvite`、`viewModel::sendInvite`）か、`{ }` で包んで作る。鳴らすときだけ `( )` を付ける | `onOpenDm`、`onMessage`、`onNavigateBack` |
+
+### 取り違えやすい組み合わせ（実際に踏んだもの）
+
+| 取り違え | 書いたもの | 何が起きたか | 正しくは |
+|---|---|---|---|
+| 〔型〕を〔箱〕の場所に | `.document(ChatRoomId.Group)` | 封筒の種類の名前を渡した。中身の id が無い | 〔箱〕の中身 `roomId.calendarId` |
+| 〔型〕を名前付き引数の左に | `sendMessage(ChatRepository = calendarId, …)` | `名前 =` の左は**引数の名前**（〔箱〕の名前）。型の名前ではない | `sendMessage(roomId, text)` |
+| 違う〔箱〕 | `openingDmUid = myUid` | 自分の uid が入った。**ビルドが通る** | 押された行の人 `member.uid` |
+| 〔箱〕の中身が「ただの文字」 | `COLLECTION_DIRECT_CHATS.chatId` | 定数の中身は `"directChats"` という文字。文字は chatId を持たない | 窓口〔箱〕から `firestore.collection(COLLECTION_DIRECT_CHATS).document(chatId)` |
+| 型紙の〔箱〕と組み立て〔係〕 | `navigate(Routes.DM_ROOM)` | 型紙 `"dm_room/{chatId}"` の文字のまま行こうとした。**ビルドが通る** | id を差し込む〔係〕`Routes.dmRoom(id)` |
+| 違う〔係〕 | `chatRepository.sendMessage(roomId.chatId)` | 送る係を呼んだ。答えが `Result<Unit>` で、後ろの `chat?.otherName` まで巻き添え | 読む係 `getDirectChat(…)` |
+| 〔呼び鈴〕を〔箱〕の代わりに | `val chatId = onOpenDm ?: …` | 文字が欲しいところに呼び鈴を置いた | 合図の〔箱〕`uiState.openedChatId` |
+| 〔呼び鈴〕を鳴らしてしまう | `onClick = onInvite()` | `( )` で描いた瞬間に鳴り、答えの `Unit` を渡した | 渡すときは `( )` なし（`onClick = onInvite`） |
+| 〔係〕を呼ばずに値を置く | `{ calendar.id }` | 値を思い浮かべただけで、誰にも何も頼んでいない | `{ onCalendarClick(calendar.id) }` |
+
+### 穴を埋める前の 3 問
+
+1. **ここに入るのはどの札か？**（`=` の右なら〔箱〕か〔係〕の答え、`:` の右なら〔型〕、`onXxx =` なら〔呼び鈴〕）
+2. 〔箱〕なら、**誰の**箱か？（自分 `myUid`／押された行 `member`／全員 `uiState.members`）
+3. 〔係〕なら、**誰の**係か？ それは**何を返す**か？（`Result<String>` なら `onSuccess { id -> }` の `id` は文字）
 
 ---
 
@@ -3118,6 +3158,25 @@ private val roomId: ChatRoomId = run {
 
 💡 `when` の `else` の枝が `error(…)` だと、その枝は「答えを返さない（止まる）」ので、
 残りの枝の答え（`ChatRoomId`）だけで型が決まる。だから `roomId` は `?` の付かない `ChatRoomId` にできる。
+
+### (153) 並びをつなげる `並び + 並び` ／ 無い時刻を「いちばん古い時刻」として扱う `?: Instant.EPOCH`（2026-11-30、Step 51-H で追記）
+
+```kotlin
+(groupRows + directRows)                                   // 2 つの並びを 1 つにつなげる
+    .sortedByDescending { row -> row.lastMessageAt ?: Instant.EPOCH }   // 新しい順。時刻が無い行は下へ
+```
+
+| 書き方 | 札 | 意味 |
+|---|---|---|
+| `並びA + 並びB` | 〔係〕（`+` も中身は係） | A の後ろに B をつないだ**新しい並び**を作る。A も B も書き換わらない（`val` のまま）。中身の〔型〕がそろっている（どちらも `List<ChatListRow>`）ときだけ使える |
+| `( … ).sortedByDescending { }` | 〔係〕 | `( )` で先に「つなげた並び」を作ってから、その並びの〔係〕を呼ぶ。`( )` が無いと `directRows.sortedByDescending` だけが先に動いてしまう（掛け算が足し算より先なのと同じ） |
+| `Instant.EPOCH` | 〔箱〕（`Instant` という〔型〕の中に用意された箱） | 「1970 年 1 月 1 日 0 時」。コンピューターの時計の**数え始め**で、ふつうに出てくる時刻の中でいちばん古い |
+| `row.lastMessageAt ?: Instant.EPOCH` | | 時刻が無ければ（まだ誰も話していなければ）、いちばん古い時刻とみなす。新しい順に並べると**いちばん下**に集まる |
+
+💡 `sortedByDescending { }` の `{ }` の答えに `null` が混ざっていても並べられるが、`null` は「いちばん小さい」として扱われ、意味が読み取りにくい。
+`?: Instant.EPOCH` と書いておくと「無い行は下へ」という意図がコードに残る。
+
+💡 マップ同士の `+`（Step 44-A の `toMap() + (FIELD_UPDATED_BY to myUid)`）も同じ「つなげた新しいものを作る」係。並びでもマップでも `+` は元を書き換えない。
 
 ## §5 判定（条件分岐）
 

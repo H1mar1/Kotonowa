@@ -3,7 +3,9 @@ package com.example.kotonowa.data.repository
 import com.example.kotonowa.domain.model.ChatMessage
 import com.example.kotonowa.domain.model.ChatRoomId
 import com.example.kotonowa.domain.model.DirectChat
+import com.example.kotonowa.domain.model.GroupChat
 import com.example.kotonowa.domain.repository.ChatRepository
+import com.google.android.play.core.integrity.g
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.CollectionReference
@@ -207,9 +209,37 @@ class ChatRepositoryImpl @Inject constructor(
 
         // TODO(51-F-5) 書類があれば DirectChat に組み立て、無ければ null（getCalendar の Result.success(…) の 1 行と同じ形）
         //   組み立て係は toDirectChat。自分の uid（myUid）を渡す（51-C-6 と同じ）
-        Result.success(if(snapshot.exists()) snapshot.toDirectChat(myUid) else null)
+        Result.success(if (snapshot.exists()) snapshot.toDirectChat(myUid) else null)
     } catch (e: Exception) {
         Result.failure(e)
+    }
+
+    override fun observeMyGroupChats(myUid: String): Flow<List<GroupChat>> = callbackFlow {
+        // TODO(51-H-3) 誰の：窓口〔箱〕firestore の ／ どの棚：共有カレンダーの棚（〔箱〕COLLECTION_CALENDARS）
+        //   すぐ上の observeMyDirectChats の 1 行目と同じ形。棚の名前だけ違う
+        //   （絞り込みの whereArrayContains は DM とまったく同じ。カレンダーの書類にも memberUids がある。Step 29/30 の C 案）
+        val registration = firestore.collection(COLLECTION_CALENDARS)
+            .whereArrayContains(FIELD_MEMBER_UIDS, myUid)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                    return@addSnapshotListener
+                }
+
+                // TODO(51-H-4) 書類を 1 件ずつ GroupChat に組み立てる。読めない 1 件は捨てる
+                //   observeMyDirectChats の chats の 3 行と同じ形。組み立て〔係〕は下の toGroupChat（自分の uid は要らないので ( ) は空）
+                val chats = snapshot?.documents
+                    ?.mapNotNull { doc ->
+                        runCatching {
+                            doc.toGroupChat()
+                        }.getOrNull()
+                    }
+                    ?: emptyList()
+
+                trySend(chats)
+            }
+
+        awaitClose { registration.remove() }
     }
 }
 
@@ -279,3 +309,17 @@ private fun DocumentSnapshot.toDirectChat(myUid: String): DirectChat {
         lastMessageAt = getTimestamp(FIELD_LAST_MESSAGE_AT)?.toDate()?.toInstant(),
     )
 }
+
+/**
+ * 共有カレンダーの書類 1 件を、トーク一覧の 1 行（[GroupChat]）に組み立てる（Step 51-H）。
+ * 名前・色は CalendarRepositoryImpl の toCalendar と同じ名札で読む。
+ */
+private fun DocumentSnapshot.toGroupChat(): GroupChat = GroupChat(
+    id = id,
+    name = getString("name") ?: throw IllegalStateException("nameが入っていません"),
+    color = getString("color") ?: throw IllegalStateException("colorが入っていません"),
+    // TODO(51-H-5) 最後の発言の本文と時刻を読む。まだ誰も話していないと無いので ?: throw は付けない
+    //   toDirectChat の最後の 2 行（lastMessageText = … / lastMessageAt = …）とそっくり同じ。名札〔箱〕も同じものを使う
+    lastMessageText = getString(FIELD_LAST_MESSAGE_TEXT),
+    lastMessageAt = getTimestamp(FIELD_LAST_MESSAGE_AT)?.toDate()?.toInstant(),
+)
