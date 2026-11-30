@@ -227,9 +227,14 @@ fun KotonowaNavHost(
             ChatListScreen(
                 // TODO(49-F-4) 誰の：地図の係（navController）の ／ 何をする：押された行の id を差し込んだトーク画面の住所へ行く
                 //   住所は 49-F-3 の chatRoom で作る。お手本は TASKS の onItemClick（scheduleDetail が chatRoom に変わる）
-                // 51-H-B の間の仮置き：グループの行だけ開く（DM の行は押しても何も起きない）。51-H-C で札の種類ごとに行き先を分ける
+                // 札の種類で行き先を分ける（51-H-C。ChatRepositoryImpl.messagesOf の when と同じ形。§7-㉙）
                 onRoomClick = { roomId ->
-                    if (roomId is ChatRoomId.Group) navController.navigate(Routes.chatRoom(roomId.calendarId))
+                    when (roomId) {
+                        is ChatRoomId.Group -> navController.navigate(Routes.chatRoom(roomId.calendarId))
+                        // TODO(51-H-15) DM の札なら DM のトーク画面へ。すぐ上の Group の枝と同じ形
+                        //   住所を作る〔係〕は 51-F-2 の dmRoom、渡す〔箱〕は札の中身 roomId.chatId（51-A-2 で付けた名前）
+                        is ChatRoomId.Direct -> navController.navigate(Routes.dmRoom(roomId.chatId))
+                    }
                 },
                 bottomBar = {
                     MainBottomBar(

@@ -947,7 +947,7 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 | 51-E | Functions：DM の新着通知＋グループ・DM の `lastMessageText` / `lastMessageAt` を書く（Claude）＋公開 | ✅ 11-25 公開済み（school で送る→部屋に写る→消す→1 つ前に戻る、をコンソールで確認。DM の通知は 51-J） |
 | 51-F | トーク画面を DM でも開く（`Routes` の `dm_room/{chatId}`・頭脳の題名） | ✅ 11-27（51-F-7 の直しは Claude。ビルド通過・school の題名と発言が今までどおり出ることを adb で確認。DM 側は 51-G 後） |
 | 51-G | メンバー画面の他の人の行に［メッセージ］ | ✅ 11-27（51-G-5・7〜11 の直しは Claude。Claude が adb で test → `+tester` の DM を開き、題名に相手のメール・「戻る」でメンバー画面・2 回目は既存の部屋が開く、`PERMISSION_DENIED` 0 件） |
-| 51-H | トーク一覧にグループと DM を混ぜて、新しい発言の順に並べる | 🔧 A（窓口 `observeMyGroupChats`・`GroupChat`）✅ 11-30（51-H-2 の直しは Claude）／ B（`ChatListRow`・`combine`）✅ 11-30（51-H-8〜11 の直しは Claude。一覧に school → 👤 DM の順で出ることを adb で確認）／ C 画面 |
+| 51-H | トーク一覧にグループと DM を混ぜて、新しい発言の順に並べる | ✅ 11-30（A 窓口 `observeMyGroupChats`・`GroupChat`／B `ChatListRow`・`combine`／C 行の 2 段・時刻・行き先の `when`。直しは 51-H-2・8〜11 を Claude。C は一発で正解。adb で DM の行から DM が開く・DM で送ると関数が部屋に写し DM の行が school より上に「14:37」で上がることを確認、`PERMISSION_DENIED` 0 件） |
 | 51-I | DM の通知を押したらその DM を開く | |
 | 51-J | 実機確認 | |
 

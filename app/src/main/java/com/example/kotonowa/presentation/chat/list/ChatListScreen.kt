@@ -2,6 +2,7 @@ package com.example.kotonowa.presentation.chat.list
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
@@ -31,6 +33,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.kotonowa.domain.model.ChatRoomId
 import com.example.kotonowa.ui.theme.KotonowaTheme
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * トーク一覧（Step 49-E）。ViewModel 係。見た目は [ChatListContent]。
@@ -108,8 +113,9 @@ private fun ChatListContent(
 }
 
 /**
- * トーク一覧の 1 行。左にカレンダーの色の丸（DM は人の絵文字）、右に名前。
- * 51-H-C で、最後の発言と時刻を足す。④ で未読の赤い点を足す予定。
+ * トーク一覧の 1 行。左にカレンダーの色の丸（DM は人の絵文字）。
+ * 右は 2 段：上の段に名前と（右端に）最後の発言の時刻、下の段に最後の発言（LINE と同じ形。51-H-C）。
+ * ④ で未読の赤い点を足す予定。
  */
 @Composable
 private fun RoomRow(
@@ -138,16 +144,79 @@ private fun RoomRow(
             } else {
                 Text("👤", style = MaterialTheme.typography.labelMedium)
             }
-            Text(row.title, style = MaterialTheme.typography.titleMedium)
+
+            // 右の 2 段。weight(1f) で丸の残りの幅を全部もらう（§3-(96)）
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // 名前は残りの幅いっぱい。長い名前（メールアドレスなど）は 1 行で「…」と切る（§3-(154)）
+                    Text(
+                        row.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+
+                    // TODO(51-H-13) 右端に出す時刻の文字。誰の：この行の最後の発言の時刻〔箱〕row.lastMessageAt の ／ 何をする：下の toListTime〔係〕で文字にする
+                    //   時刻が無い（まだ誰も話していない）ときは「無し」のまま。だから . ではなく ?.（無ければ呼ばない。§4-(65)）
+                    val time = row.lastMessageAt?.toListTime()
+                    if (time != null) {
+                        Text(
+                            time,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                Text(
+                    // TODO(51-H-14) 下の段の文字。最後の発言〔箱〕row.lastMessageText、それが無ければ "まだ発言はありません"
+                    //   「〜がなければ」は ?:（エルビス。§4）。Step 19-C の description ?: "" と同じ形
+                    row.lastMessageText ?: "まだ発言はありません",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,                       // 長い発言は 1 行で「…」と切る
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
+}
+
+/** 時刻の型紙。今日の発言は「14:05」、それより前は「11/26」（Step 16 の DateTimeFormatter と同じ道具） */
+private val LIST_TIME_FORMATTER = DateTimeFormatter.ofPattern("H:mm")
+private val LIST_DATE_FORMATTER = DateTimeFormatter.ofPattern("M/d")
+
+/**
+ * 一覧の右端に出す時刻の文字（Instant の拡張関数。§4-㊱。CalendarScreen の toTimeText と同じ形）。
+ * 今日の発言なら時刻、それより前なら月/日にする（LINE と同じ。昨日の 14:05 を「14:05」と出すと今日と見分けがつかない）。
+ */
+private fun Instant.toListTime(): String {
+    val dateTime = atZone(ZoneId.systemDefault())   // 端末の時計（タイムゾーン）の日時にする（§4-(89)）
+    // TODO(51-H-12) 「今日の発言か」の条件。誰の：この日時〔箱〕dateTime の ／ 何をする：日付だけにする〔係〕toLocalDate() → 今日の日付と同じか
+    //   今日の日付は LocalDate.now()。比べ方は月の升目の isToday = date == today（Step 24 B-2）と同じ ==
+    return if (dateTime.toLocalDate() == LocalDate.now()) dateTime.format(LIST_TIME_FORMATTER) else dateTime.format(
+        LIST_DATE_FORMATTER
+    )
 }
 
 // ---- Preview ----
 
 private val PREVIEW_ROWS = listOf(
-    ChatListRow(ChatRoomId.Direct("a_b"), "田中", null, "あとで送るね", Instant.parse("2026-11-30T05:05:00Z")),
-    ChatListRow(ChatRoomId.Group("1"), "school", "#4CAF50", "明日の時間割は？", Instant.parse("2026-11-29T10:00:00Z")),
+    ChatListRow(
+        ChatRoomId.Direct("a_b"),
+        "田中",
+        null,
+        "あとで送るね",
+        Instant.parse("2026-11-30T05:05:00Z")
+    ),
+    ChatListRow(
+        ChatRoomId.Group("1"),
+        "school",
+        "#4CAF50",
+        "明日の時間割は？",
+        Instant.parse("2026-11-29T10:00:00Z")
+    ),
     ChatListRow(ChatRoomId.Group("2"), "家族", "#2196F3", null, null),
 )
 
