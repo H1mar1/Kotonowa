@@ -949,7 +949,7 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 | 51-G | メンバー画面の他の人の行に［メッセージ］ | ✅ 11-27（51-G-5・7〜11 の直しは Claude。Claude が adb で test → `+tester` の DM を開き、題名に相手のメール・「戻る」でメンバー画面・2 回目は既存の部屋が開く、`PERMISSION_DENIED` 0 件） |
 | 51-H | トーク一覧にグループと DM を混ぜて、新しい発言の順に並べる | ✅ 11-30（A 窓口 `observeMyGroupChats`・`GroupChat`／B `ChatListRow`・`combine`／C 行の 2 段・時刻・行き先の `when`。直しは 51-H-2・8〜11 を Claude。C は一発で正解。adb で DM の行から DM が開く・DM で送ると関数が部屋に写し DM の行が school より上に「14:37」で上がることを確認、`PERMISSION_DENIED` 0 件） |
 | 51-I | DM の通知を押したらその DM を開く | ✅ 11-30（50-F の道を DM 用にもう 1 本：`dmChatId` → `EXTRA_DM_CHAT_ID` → `openDmChatId` → `dmRoom`。4 か所とも一発で正解。実機は 51-J） |
-| 51-J | 実機確認 | |
+| 51-J | 実機確認 | ✅ 12-01（Claude が adb で操作、ユーザーがコンソールで発言を追加・ログインを担当） |
 
 - 51-A で踏んだところ：`Group(val chatRoomId: ChatRoomId)`（札の中に札。`calendarId` がどこにも無い）、`Direct(val chat: DirectChat)`（部屋を丸ごと。住所や通知には id の文字しか無い）、
   `Group(val ChatMessage: String)`（お手本のファイル名を名前の欄に写した）。**どれもビルドが通る**。`val 名前: 型` の名前は「何が入っているか」
@@ -975,6 +975,13 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 - 学び方（2026-11-27 にユーザーが選択）：ヒント・答え・レビューで名前に〔型〕〔箱〕〔係〕〔呼び鈴〕の札を付ける（grammar §★）
 - 51-H-B で踏んだところ：`combine` の 2 本目に 1 本目と同じ `observeMyGroupChats`（**ビルドが通る**。`directs` という名前でも中身はグループになり、`chat.name` の間違いまで隠れた）、
   `val`＋全角スペース＋名前（Hilt が `error.NonExistentClass` と言う）、`groupRows.distinct() { row -> row.task.dueAt }`（別の係・お手本の箱名のまま）
+- **51-J（2026-12-01）。** ① test でホームを開いてアプリを裏へ → ユーザーがコンソールで DM の `messages` に `+tester` 名義の「dm_notify_test」を追加 →
+  通知「himari…+tester@gmail.com ／ dm_notify_test」→ 押すと **DM のトーク画面が直接開き**、「戻る」でトーク一覧 → ホーム。一覧は DM が先頭（13:40）。
+  ② ユーザーが `+tester` でログイン → 題名は `test@example.com`、吹き出しの左右が test の画面と逆。「reply_from_tester」「delete_me」を送り、「delete_me」を長押しで消す →
+  一覧の最後の発言が「reply_from_tester」に戻った（`onDirectMessageDeleted`）。③ test に戻ると返事が相手の吹き出しで見え、消した発言は無い。`PERMISSION_DENIED` 0 件。
+  確認用の DM（test ⇄ `+tester`）と 3 発言は残してある。エミュレータは test でログイン中。**これで Step 51（③ DM）は完了。**
+  ⚠️ 途中で Mac のスリープ明けにエミュレータが固まり（`adb shell` が返らず `device offline`）、qemu を止めて鍵ファイル（`*.lock`）を消し、`-dns-server 8.8.8.8,1.1.1.1` で起動し直した。
+  ログイン状態と届いていた通知は残っていた（スナップショットから起きた）。`adb emu kill` も固まるので、そのときはプロセスを直接止める
 
 #### Step 50 の内訳（② 消す・新着の通知）
 
