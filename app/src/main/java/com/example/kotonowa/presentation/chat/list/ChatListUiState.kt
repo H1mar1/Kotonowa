@@ -14,6 +14,7 @@ import java.time.Instant
  * @property color 左の丸の色（グループ＝カレンダーの色）。DM は色を持たないので null（画面は人の絵文字を出す）
  * @property lastMessageText 最後の発言の本文。まだ誰も話していなければ null
  * @property lastMessageAt 最後の発言の時刻。並べる順番にも使う
+ * @property hasUnread 読んでいない発言があるか（Step 52-C）。最後の発言が「最後に読んだ時刻」より新しければ true。画面はこれを見て赤い点を出す
  */
 data class ChatListRow(
     val roomId: ChatRoomId,
@@ -21,6 +22,9 @@ data class ChatListRow(
     val color: String?,
     val lastMessageText: String?,
     val lastMessageAt: Instant?,
+    // TODO(52-C-1) 読んでいない発言があるか。〔型〕は「はい／いいえ」（Step 38-B の canEdit と同じ〔型〕）
+    //   既定値（= …）は付けない。作る場所（頭脳の 2 か所・Preview）で渡し忘れたら、ビルドが止めてくれる（Step 38-B と同じ考え方）
+    val hasUnread: Boolean,
 )
 
 /**

@@ -4,12 +4,14 @@ import com.example.kotonowa.data.local.ReminderSchedulerImpl
 import com.example.kotonowa.data.local.SelectedCalendarRepositoryImpl
 import com.example.kotonowa.data.repository.AuthRepositoryImpl
 import com.example.kotonowa.data.repository.CalendarRepositoryImpl
+import com.example.kotonowa.data.repository.ChatReadRepositoryImpl
 import com.example.kotonowa.data.repository.ChatRepositoryImpl
 import com.example.kotonowa.data.repository.InviteRepositoryImpl
 import com.example.kotonowa.data.repository.ScheduleRepositoryImpl
 import com.example.kotonowa.data.repository.UserRepositoryImpl
 import com.example.kotonowa.domain.repository.AuthRepository
 import com.example.kotonowa.domain.repository.CalendarRepository
+import com.example.kotonowa.domain.repository.ChatReadRepository
 import com.example.kotonowa.domain.repository.ChatRepository
 import com.example.kotonowa.domain.repository.InviteRepository
 import com.example.kotonowa.domain.repository.ReminderScheduler
@@ -87,4 +89,11 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindChatRepository(impl: ChatRepositoryImpl): ChatRepository
+
+    // 未読の窓口（Step 52）。上と同じ形
+    // TODO(52-A-5) 約束 ChatReadRepository を頼まれたら、実装 ChatReadRepositoryImpl を渡す。
+    //   すぐ上の 3 行（@Binds / @Singleton / abstract fun bindChatRepository(…)）と同じ形。関数の名前は bindChatReadRepository
+    @Binds
+    @Singleton
+    abstract  fun bindChatReadRepository(impl: ChatReadRepositoryImpl): ChatReadRepository
 }

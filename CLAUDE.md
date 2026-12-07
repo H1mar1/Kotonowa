@@ -983,6 +983,26 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
   ⚠️ 途中で Mac のスリープ明けにエミュレータが固まり（`adb shell` が返らず `device offline`）、qemu を止めて鍵ファイル（`*.lock`）を消し、`-dns-server 8.8.8.8,1.1.1.1` で起動し直した。
   ログイン状態と届いていた通知は残っていた（スナップショットから起きた）。`adb emu kill` も固まるので、そのときはプロセスを直接止める
 
+#### Step 52 の内訳（④ 未読の印）
+
+**設計（2026-12-01 にユーザーが選択）。** 「最後に読んだ時刻」は**自分の名刺** `users/{uid}.lastReadAt` に「トークの見出し → 時刻」の表で持つ（Step 45 の `mutedCalendarIds` と同じ置き場所。
+名刺は本人しか読み書きできないのでルールの変更なし・他人に見えない）。見出しは `ChatRoomId.readKey`（`group_カレンダーid` / `dm_部屋id`）。
+トークの `lastMessageAt`（51-E）が最後に読んだ時刻より新しければ未読。トーク一覧の行と下のタブの「チャット」に赤い点（要件定義書 §3.6）。
+
+| | 内容 | 状態 |
+|---|---|---|
+| 52-A | 窓口 `ChatReadRepository`（`observeLastReadAt` / `markRead`）＋ 実装 ＋ `RepositoryModule` ＋ `ChatRoomId.readKey` | ✅ 12-01 |
+| 52-B | トーク画面：開いている間、発言が流れてくるたびに `markRead` | ✅ 12-07（ビルド通過。名刺に書かれるかは 52-E） |
+| 52-C | トーク一覧：行に赤い点（`ChatListRow.hasUnread`。3 本目の管 `observeLastReadAt` を `combine`・`isUnread` で比べる） | ✅ 12-08（52-C-4 の②③・5 の表の引き方・6 は Claude。ビルド通過・実機は 52-E） |
+| 52-D | 下のタブの「チャット」に赤い点 | |
+| 52-E | 実機確認 | |
+
+- 52-A で踏んだところ：`mapOf(readKey, FieldValue.serverTimestamp())`（`,` で区切ると「組が 2 つ」と読まれる。組は `見出し to 値`、`,` は組と組の区切り）
+- 52-B で踏んだところ：`chatRepository.getDirectChat(uid, roomId.readKey)`（お手本の窓口と〔係〕のまま。どちらも `String` なので**ビルドが通り**、名刺に何も書かれない）→
+  〔係〕だけ `markRead` に替えて `chatRepository.markRead`（窓口の人がその仕事を持っておらず `Unresolved reference`）。〔箱〕と〔係〕は 2 つで 1 組で替える
+- 52-C で踏んだところ：`lastReadAt[roomId, lastReadAt]`（`[ ]` に札そのものと表を入れた。入るのは見出しの文字 1 つ `roomId.readKey`）、
+  `isUnread` の答えを 3 つとも `return false`（**ビルドが通り**、赤い点が一度も出ない。②は `true`、③は比べた答え `lastMessageAt > readAt`）
+
 #### Step 50 の内訳（② 消す・新着の通知）
 
 **設計（2026-11-24 にユーザーが選択。要件定義書 §3.6）。** 跡を残さず消す／自分の吹き出しの長押し → 確認ダイアログ／通知をタップするとそのトーク画面。

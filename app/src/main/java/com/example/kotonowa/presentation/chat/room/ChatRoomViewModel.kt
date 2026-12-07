@@ -1,6 +1,5 @@
 package com.example.kotonowa.presentation.chat.room
 
-import androidx.compose.ui.graphics.vector.Group
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -8,6 +7,8 @@ import com.example.kotonowa.domain.repository.AuthRepository
 import com.example.kotonowa.domain.repository.CalendarRepository
 import com.example.kotonowa.domain.model.ChatMessage
 import com.example.kotonowa.domain.model.ChatRoomId
+import com.example.kotonowa.domain.model.readKey
+import com.example.kotonowa.domain.repository.ChatReadRepository
 import com.example.kotonowa.domain.repository.ChatRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +34,8 @@ class ChatRoomViewModel @Inject constructor(
     authRepository: AuthRepository,
     private val calendarRepository: CalendarRepository,
     private val chatRepository: ChatRepository,
+    // TODO(52-B-1) 未読の窓口（52-A）。すぐ上の 1 行と同じ形。名前は chatReadRepository、〔型〕は ChatReadRepository
+    private val chatReadRepository: ChatReadRepository,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -96,6 +99,21 @@ class ChatRoomViewModel @Inject constructor(
     }
 
     /** 発言を見張る。誰かが送るたびに、増えた並びが流れてくる */
+    /**
+     * このトークを「今、読んだ」と名刺に記録する（Step 52-B）。
+     * 失敗しても画面には出さない（読んだ印が付かないだけで、話すのには困らない。次に発言が来たらまた書く）。
+     * Step 28 の saveUser と同じく「何度呼んでも同じ結果」なので、エラー処理を省ける。
+     */
+    private fun markAsRead() {
+        val uid = myUid ?: return
+        viewModelScope.launch {
+            // TODO(52-B-3) 誰の：未読の窓口〔箱〕chatReadRepository の ／ 何をする：自分（uid）が、このトークを読んだと記録する〔係〕markRead
+            //   渡す 2 つ：自分の uid〔箱〕と、この札の見出し roomId.readKey（52-A-1 の拡張プロパティ。( ) は付けない）
+            //   お手本は loadTitle の chatRepository.getDirectChat(roomId.chatId, uid)（窓口と〔係〕と渡すものが違う）
+            chatReadRepository.markRead(uid, roomId.readKey)
+        }
+    }
+
     private fun observeMessages() {
         viewModelScope.launch {
             try {
@@ -104,6 +122,9 @@ class ChatRoomViewModel @Inject constructor(
                     // TODO(49-D-3) 誰の：状態の箱を ／ 何をする：messages を流れてきた messages に、isLoading を false に書き換える
                     //   TaskListViewModel の collect の中の 1 行と同じ形（名前が rows → messages に変わるだけ）
                     _uiState.update { it.copy(messages = messages, isLoading = false) }
+                    // Step 52-B：画面を開いた瞬間と、開いている間に発言が増えるたびに「ここまで読んだ」を書く
+                    // TODO(52-B-2) 誰の：この頭脳の ／ 何をする：下で作った「読んだと記録する」〔係〕markAsRead を呼ぶ（( ) の中は空）
+                    markAsRead()
                 }
             } catch (e: CancellationException) {
                 throw e   // 取り止めの合図は失敗ではない（grammar §2-(91)。Exception より上に置く）
@@ -195,7 +216,11 @@ class ChatRoomViewModel @Inject constructor(
                 .onSuccess { _uiState.update { it.copy(isDeleting = false, deleteTarget = null) } }
                 .onFailure {
                     _uiState.update {
-                        it.copy(isDeleting = false, deleteTarget = null, errorMessage = "消せませんでした")
+                        it.copy(
+                            isDeleting = false,
+                            deleteTarget = null,
+                            errorMessage = "消せませんでした"
+                        )
                     }
                 }
         }
