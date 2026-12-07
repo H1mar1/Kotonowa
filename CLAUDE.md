@@ -994,9 +994,17 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 | 52-A | 窓口 `ChatReadRepository`（`observeLastReadAt` / `markRead`）＋ 実装 ＋ `RepositoryModule` ＋ `ChatRoomId.readKey` | ✅ 12-01 |
 | 52-B | トーク画面：開いている間、発言が流れてくるたびに `markRead` | ✅ 12-07（ビルド通過。名刺に書かれるかは 52-E） |
 | 52-C | トーク一覧：行に赤い点（`ChatListRow.hasUnread`。3 本目の管 `observeLastReadAt` を `combine`・`isUnread` で比べる） | ✅ 12-08（52-C-4 の②③・5 の表の引き方・6 は Claude。ビルド通過・実機は 52-E） |
-| 52-D | 下のタブの「チャット」に赤い点 | |
-| 52-E | 実機確認 | |
+| 52-D | 下のタブの「チャット」に赤い点（タブ専用の頭脳 `MainBottomBarViewModel`。`isUnread` は `domain/model/ChatUnread.kt` へ引っ越し） | ✅ 12-08（52-D-1〜5 は答えを見て記入。ビルド通過・実機は 52-E） |
+| 52-E | 実機確認 | ✅ 12-08（Claude が adb で操作、ユーザーがコンソールで発言を追加） |
 
+- 52-D の設計（2026-12-08 にユーザーが選択）：タブの部品 `MainBottomBar` の中で `hiltViewModel()` の小さな頭脳が 3 本の管を束ね、「1 つでも未読か」だけを持つ（3 画面の頭脳は触らない）。
+  判定の `isUnread` はトーク一覧と共有するため domain のトップレベル関数にした
+- **52-E（2026-12-08）。** test で入れ直す → 💬 のタブとトーク一覧の school・DM の両方に点（まだ読んだ時刻が無い）→ school を開いて戻る → school の点だけ消え、DM とタブは残る →
+  DM も開いて戻る → 行もタブも点が消える → ホーム（カレンダーのタブ）にいる間に、ユーザーがコンソールで school に `+tester` 名義の「unread_test2」を追加 →
+  **ホームのまま 💬 に点**、一覧の school に点と「1:08」→ 開いて戻ると両方消えた。`PERMISSION_DENIED` 0 件。確認用の発言 2 つ（unread_test / unread_test2）は school に残してある。**これで Step 52（④ 未読の印）は完了。**
+  ⚠️ 途中で DNS の問題が再発（`--host-dns=202.13.160.200` に対し Mac は `192.168.1.253`。Wi-Fi のアイコンに「!」）。`-dns-server 8.8.8.8,1.1.1.1` で起動し直して解消（スナップショットから起動したのでログインは残った）。
+  ⚠️ **オフライン中に開いたトークの `markRead` は、繋がった瞬間の時刻で記録される**（`serverTimestamp` は「サーバーが受け取った時刻」）。そのためオフライン中に届いた発言は「読んだ」扱いになった。ふつうに繋がっていれば起きない
+- 52-D-2 の書きかけ：`isUnread(directs.)`（並び全体の〔箱〕。`{ chat -> }` の中では 1 つ分の `chat` を使う）
 - 52-A で踏んだところ：`mapOf(readKey, FieldValue.serverTimestamp())`（`,` で区切ると「組が 2 つ」と読まれる。組は `見出し to 値`、`,` は組と組の区切り）
 - 52-B で踏んだところ：`chatRepository.getDirectChat(uid, roomId.readKey)`（お手本の窓口と〔係〕のまま。どちらも `String` なので**ビルドが通り**、名刺に何も書かれない）→
   〔係〕だけ `markRead` に替えて `chatRepository.markRead`（窓口の人がその仕事を持っておらず `Unresolved reference`）。〔箱〕と〔係〕は 2 つで 1 組で替える
