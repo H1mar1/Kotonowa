@@ -3,6 +3,7 @@ package com.example.kotonowa.presentation.chat.list
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.kotonowa.domain.model.ChatRoomId
+import com.example.kotonowa.domain.model.isUnread
 import com.example.kotonowa.domain.model.readKey
 import com.example.kotonowa.domain.repository.AuthRepository
 import com.example.kotonowa.domain.repository.ChatReadRepository
@@ -79,8 +80,8 @@ class ChatListViewModel @Inject constructor(
                             color = group.color,
                             lastMessageText = group.lastMessageText,
                             lastMessageAt = group.lastMessageAt,
-                            // 表から、このトークの見出しで「最後に読んだ時刻」を引く（無ければ null。grammar §4-(156)）→ 下の isUnread〔係〕で比べる
-                            hasUnread = isUnread(group.lastMessageAt, lastReadAt[roomId.readKey]),
+                            // 表から、このトークの見出しで「最後に読んだ時刻」を引く（無ければ null。grammar §4-(156)）→ isUnread〔係〕で比べる
+                            hasUnread = isUnread(group.lastMessageAt, lastReadAt[roomId.readKey]),   // isUnread は domain/model/ChatUnread.kt（52-D で引っ越し）
                         )
                     }
 
@@ -117,23 +118,5 @@ class ChatListViewModel @Inject constructor(
                 _uiState.update { it.copy(isLoading = false, errorMessage = "トークを読み込めませんでした") }
             }
         }
-    }
-
-    /**
-     * 未読か（Step 52-C）。最後の発言の時刻と、最後に読んだ時刻を比べる。
-     * 「新しい情報を作る」ので頭脳に置く（Step 23 の datesWithItems と同じ考え方）。
-     *
-     * @param lastMessageAt そのトークの最後の発言の時刻（まだ誰も話していなければ null）
-     * @param readAt 自分がそのトークを最後に読んだ時刻（一度も開いていなければ null）
-     */
-    private fun isUnread(lastMessageAt: Instant?, readAt: Instant?): Boolean {
-        // TODO(52-C-4) 門番 2 つと、最後の比べ方。____ に入るのは、どれも「はい／いいえ」の答え
-        //   ① まだ誰も話していない（発言が無い）→ 読むものが無いので、未読ではない
-        if (lastMessageAt == null) return false
-        //   ② 発言はあるのに、一度も開いていない → 未読
-        if (readAt == null) return true
-        //   ③ 両方ある → 最後の発言が、最後に読んだ時刻より「後」なら未読
-        //      時刻は数と同じく < > で比べられる（grammar §4-(144)。後の時刻ほど大きい）。答えがそのまま true / false になる
-        return lastMessageAt > readAt
     }
 }
