@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -115,7 +116,7 @@ private fun ChatListContent(
 /**
  * トーク一覧の 1 行。左にカレンダーの色の丸（DM は人の絵文字）。
  * 右は 2 段：上の段に名前と（右端に）最後の発言の時刻、下の段に最後の発言（LINE と同じ形。51-H-C）。
- * ④ で未読の赤い点を足す予定。
+ * 読んでいない発言があれば、時刻の右に赤い点（Step 52-C）。
  */
 @Composable
 private fun RoomRow(
@@ -167,6 +168,13 @@ private fun RoomRow(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+
+                    // 未読の赤い点（Step 52-C）。中身を書かない Badge() は小さな赤い点（grammar §3-(132)。ホームの ▼ の点と同じ部品）
+                    // TODO(52-C-6) 点を出す条件。誰の：この行〔箱〕row の ／ 何を見る：読んでいない発言があるか〔箱〕hasUnread
+                    //   すぐ上の if (time != null) と同じく、条件が「はい」のときだけ { } の中が描かれる（§3-(77)）。比べる == は要らない（もう「はい／いいえ」が入っている）
+                    if (row.hasUnread) {
+                        Badge(modifier = Modifier.padding(start = 8.dp))
+                    }
                 }
 
                 Text(
@@ -208,16 +216,18 @@ private val PREVIEW_ROWS = listOf(
         "田中",
         null,
         "あとで送るね",
-        Instant.parse("2026-11-30T05:05:00Z")
+        Instant.parse("2026-11-30T05:05:00Z"),
+        hasUnread = true,    // 読んでいない（赤い点が出る）
     ),
     ChatListRow(
         ChatRoomId.Group("1"),
         "school",
         "#4CAF50",
         "明日の時間割は？",
-        Instant.parse("2026-11-29T10:00:00Z")
+        Instant.parse("2026-11-29T10:00:00Z"),
+        hasUnread = false,   // 読んだ
     ),
-    ChatListRow(ChatRoomId.Group("2"), "家族", "#2196F3", null, null),
+    ChatListRow(ChatRoomId.Group("2"), "家族", "#2196F3", null, null, hasUnread = false),   // まだ誰も話していない
 )
 
 @Preview(showBackground = true, name = "トークあり")

@@ -18,3 +18,19 @@ sealed interface ChatRoomId {
     // TODO(51-A-2) DM：どの DM の部屋か。文字の chatId を 1 つ持つ（51-A-1 と同じ形）
     data class Direct(val chatId: String) : ChatRoomId
 }
+
+/**
+ * 「最後に読んだ時刻」の表（Step 52）で使う、トークごとの見出しの文字。
+ * グループのカレンダー id と DM の部屋の id が、たまたま同じ文字になっても取り違えないよう、頭に種類を付ける。
+ * 例：Group("abc") → "group_abc"、Direct("u1_u2") → "dm_u1_u2"
+ *
+ * ChatRoomId に足した拡張プロパティ（読むたびに計算する val。grammar §4-(135) の get() と同じ考え方）。
+ * roomId.readKey と書ける。
+ */
+val ChatRoomId.readKey: String
+    get() = when (this) {
+        is ChatRoomId.Group -> "group_$calendarId"
+        // TODO(52-A-1) DM の札なら "dm_" の後ろに、この札の chatId〔箱〕をつなげた文字
+        //   すぐ上の ChatRoomId.Group の枝と同じ形（文字列テンプレート $。§6-㉖）。頭の文字と、中身の〔箱〕の名前だけ違う
+        is ChatRoomId.Direct -> "dm_$chatId"
+    }

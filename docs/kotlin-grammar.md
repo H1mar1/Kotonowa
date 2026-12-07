@@ -3197,6 +3197,73 @@ private val roomId: ChatRoomId = run {
 
 💡 マップ同士の `+`（Step 44-A の `toMap() + (FIELD_UPDATED_BY to myUid)`）も同じ「つなげた新しいものを作る」係。並びでもマップでも `+` は元を書き換えない。
 
+### (155) 型の外から足す「計算する val」（拡張プロパティ）／ 表を 1 組ずつ受け取る `{ (key, value) -> }`（2026-12-01、Step 52-A で追記）
+
+**① 拡張プロパティ `val 型.名前: 型 get() = …`**
+
+```kotlin
+val ChatRoomId.readKey: String
+    get() = when (this) {
+        is ChatRoomId.Group -> "group_$calendarId"
+        is ChatRoomId.Direct -> "dm_$chatId"
+    }
+```
+
+- §4-㊱ の拡張関数（`fun Instant.toListTime()`）の、**`( )` の要らない版**。`roomId.readKey` と、〔箱〕のように読める
+- 中身は箱にしまってあるのではなく、**読むたびに `get()` の右が計算される**（§4-(135) の `isEmailVerified` と同じ）
+- `this` は「`.readKey` の左に来た札」。`is ChatRoomId.Group` の枝の中では、その札の `calendarId` をそのまま書ける（スマートキャスト）
+- ⚠️ `sealed interface` の `{ }` の**外**に書くので、子の名前は `ChatRoomId.Group` と親の名前から書く（中なら `Group` だけでよかった）
+
+**② `表.mapNotNull { (key, value) -> … }.toMap()`**
+
+```kotlin
+raw.mapNotNull { (key, value) ->                       // 表（Map）を 1 組ずつ：見出しを key、中身を value に受け取る
+    val time = (value as? Timestamp)?.toDate()?.toInstant()
+    if (key is String && time != null) key to time else null   // 使える組だけ「key to time」の組にする
+}.toMap()                                              // 組の並びを、表に戻す
+```
+
+| 書き方 | 意味 |
+|---|---|
+| `{ (key, value) -> }` | `( )` で包むと、1 組を**2 つの〔箱〕に分けて**受け取れる（分解。`for ((k, v) in 表)` と同じ考え方） |
+| `key to time` | 見出しと中身の**組**を作る（§4-(151) の `mapOf(a to b)` の `to` と同じ） |
+| `.toMap()` | 「組の並び」を表（`Map`）に作り直す |
+
+Firestore から届く表は「中身の分からない `Map<*, *>`」なので、見出しが文字・中身が時刻の組だけを拾って、`Map<String, Instant>` に作り直している。
+
+### (156) 表から 1 つ引く `表[見出し]` ／ 3 本の管を束ねる `combine(A, B, C) { a, b, c -> }`（2026-12-07、Step 52-C で追記）
+
+**① `表[見出し]` — 表（`Map`）から、その見出しの中身を 1 つ引く**
+
+```kotlin
+lastReadAt[roomId.readKey]     // 「最後に読んだ時刻」の表から、このトークの見出しの時刻を引く
+```
+
+| 書き方 | 札 | 意味 |
+|---|---|---|
+| `lastReadAt` | 〔箱〕 | 表（`Map<String, Instant>`）。見出し → 時刻 |
+| `[ … ]` | — | 「〜の欄の中身」。§4-(151) の `表.get(見出し)` の**短い書き方**で、中身は同じ |
+| `roomId.readKey` | 〔箱〕（計算する val。§4-(155)） | 引きたい見出し（`"group_abc"` など） |
+| 答えの〔型〕 | — | `Instant?`。表にその見出しが**無ければ `null`**（一度も開いていないトーク） |
+
+辞書で言葉を引くのと同じ。見出しが載っていれば説明が、載っていなければ「無し」が返る。
+`?` が付くのは「載っていないかもしれない」から。だから `isUnread` の引数も `readAt: Instant?` にしてある。
+
+💡 §4-(151) で `memberNames?.get(otherUid)` と `.get` を使ったのは、表そのものが `null` かもしれず `?.` が要ったため。表が必ずある（`Map` に `?` が無い）ときは `[ ]` で書ける。
+
+**② `combine` は 3 本でも束ねられる**
+
+```kotlin
+combine(
+    chatRepository.observeMyGroupChats(uid),       // 1 本目 → groups
+    chatRepository.observeMyDirectChats(uid),      // 2 本目 → directs
+    chatReadRepository.observeLastReadAt(uid),     // 3 本目 → lastReadAt
+) { groups, directs, lastReadAt -> … }
+```
+
+§2-(143) の②と同じ。**管を並べた順に、`{ }` の左の名前に入る**（1 本目が `groups`、3 本目が `lastReadAt`）。
+3 本のどれか 1 本が流れてきたら、残りの「最後の値」と組にして `{ }` が動く。トーク画面で読む（名刺が書き換わる）と 3 本目が流れ、行が作り直されて赤い点が消える。
+
 ## §5 判定（条件分岐）
 
 ### ㉑ `if (条件) { }` — 条件が成り立つときだけ実行
