@@ -1,5 +1,6 @@
 package com.example.kotonowa.domain.repository
 
+import com.example.kotonowa.domain.model.ChatAttachment
 import com.example.kotonowa.domain.model.ChatMessage
 import com.example.kotonowa.domain.model.ChatRoomId
 import com.example.kotonowa.domain.model.DirectChat
@@ -27,9 +28,13 @@ interface ChatRepository {
     /**
      * そのカレンダーのトークに、本文 text を送る。
      * 成功したかどうかだけ分かればよい（中身は見張りの方に流れてくる。Step 17-F と同じ）。
+     *
+     * Step 53：予定を貼るときは attachment に写しを渡す（本文は空でもよい）。ふつうの発言では省略できる（既定値 null）。
+     * 既定値は約束（interface）の側にだけ書く。実装（override）の側には書けない（約束の既定値がそのまま使われる）。
      */
     // TODO(49-A-3) 戻り値の型：成功／失敗だけを入れた封筒（setCalendarMuted の戻り値と同じ）
-    suspend fun sendMessage(roomId: ChatRoomId, text: String): Result<Unit>
+    // TODO(53-A-3) 3 つ目の引数 attachment の〔型〕：53-A-2 と同じ（貼った予定。無いかもしれない）
+    suspend fun sendMessage(roomId: ChatRoomId, text: String, attachment: ChatAttachment? = null): Result<Unit>
 
     /**
      * そのカレンダーのトークから、発言 messageId を消す（Step 50。跡を残さず書類ごと）。

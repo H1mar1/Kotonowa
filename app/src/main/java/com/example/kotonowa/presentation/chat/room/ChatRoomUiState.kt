@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.chat.room
 
+import com.example.kotonowa.domain.model.ChatAttachment
 import com.example.kotonowa.domain.model.ChatMessage
 
 /**
@@ -14,6 +15,10 @@ import com.example.kotonowa.domain.model.ChatMessage
  * @property errorMessage 送れなかった・読めなかったときの一言
  * @property deleteTarget 「消しますか？」と確認中の発言（Step 50）。null ならダイアログを出さない
  * @property isDeleting 消している途中か（［消す］の二度押し防止）
+ * @property isPickerOpen 📎 の「貼る予定を選ぶ」一覧を開いているか（Step 53-F）
+ * @property isPickerLoading その一覧を読み込んでいる途中か
+ * @property pickerCandidates 一覧に並べる、貼れる予定（今日から 60 日・近い順）
+ * @property pendingAttachment 次の発言に貼る予定（Step 53-E）。入力欄の上に札として出る。null なら何も貼らない
  */
 data class ChatRoomUiState(
     val title: String = "",
@@ -29,4 +34,26 @@ data class ChatRoomUiState(
     //   （詳細画面の item や、招待一覧の processingInviteId と同じ「? 付きの型 = null」の形）
     val deleteTarget: ChatMessage? = null,
     val isDeleting: Boolean = false,
+    // TODO(53-E-1) 次の発言に貼る予定の写し。型は「写し 1 つ、または無し」、最初は無し
+    //   すぐ上の deleteTarget と同じ「? 付きの型 = null」の形（〔型〕は 53-A で作った ChatAttachment）
+    val pendingAttachment: ChatAttachment? = null,
+    // TODO(53-F-1) 📎 の一覧を開いているか。はい／いいえで、最初は閉じている
+    //   すぐ上の isDeleting と同じ形
+    val isPickerOpen: Boolean = false,
+    val isPickerLoading: Boolean = false,
+    val pickerCandidates: List<AttachCandidate> = emptyList(),
+)
+
+/**
+ * 📎 の一覧の 1 行（Step 53-F。Claude が書いた）。
+ *
+ * 予定そのもの（ScheduleItem）ではなく、貼るときの写し（ChatAttachment）で持つ。
+ * 選んだらそのまま setAttachment に渡せて、行の見た目も吹き出しのカードと同じ道具（toCardWhenText）で描ける。
+ *
+ * @property attachment 貼るときの写し
+ * @property calendarName どのカレンダーの予定か（「school」「マイカレンダー」）
+ */
+data class AttachCandidate(
+    val attachment: ChatAttachment,
+    val calendarName: String,
 )

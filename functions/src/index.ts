@@ -11,7 +11,7 @@
  * Step 51：DM の新着通知／グループ・DM の部屋に「最後の発言」を書く（トーク一覧の並び順と一言に使う）
  */
 import { initializeApp } from "firebase-admin/app";
-import { DocumentReference, FieldValue, getFirestore } from "firebase-admin/firestore";
+import { DocumentReference, DocumentSnapshot, FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { logger } from "firebase-functions";
 import { onDocumentCreated, onDocumentDeleted, onDocumentWritten } from "firebase-functions/firestore";
@@ -55,6 +55,21 @@ const KEY_PUSH_DM_CHAT_ID = "dmChatId";
  *
  * この 2 項目はアプリからは書けない（ルール 51-D）。ここは管理者の権限なのでルールに縛られない。
  */
+/**
+ * Step 53：発言を一言で表す文字（トーク一覧の最後の発言・通知の本文に使う）。
+ * 本文があれば本文。本文が空で予定を貼っていれば「予定「題名」」（タスクなら「タスク「題名」」）。
+ * 予定を貼るときは一言を添えなくてもよい（要件定義書 §3.6）ので、本文だけを見ると空の行・空の通知になってしまう。
+ */
+function messageSummary(message: DocumentSnapshot): string {
+  const text: string = message.get("text") ?? "";
+  if (text !== "") return text;
+
+  const title: string | undefined = message.get("attachment.title");
+  if (title === undefined) return "";
+  const kind = message.get("attachment.isTask") === true ? "タスク" : "予定";
+  return `${kind}「${title}」`;
+}
+
 async function refreshLastMessage(roomRef: DocumentReference): Promise<void> {
   // 部屋が無い（消された直後など）なら何もしない。update は書類が無いと失敗するため
   const roomSnap = await roomRef.get();
@@ -73,7 +88,7 @@ async function refreshLastMessage(roomRef: DocumentReference): Promise<void> {
 
   const message = latest.docs[0];
   await roomRef.update({
-    lastMessageText: message.get("text") ?? "",
+    lastMessageText: messageSummary(message),   // Step 53：本文が空で予定を貼っていれば「予定「題名」」
     lastMessageAt: message.get("createdAt"),
   });
 }
@@ -272,7 +287,7 @@ export const notifyChatMessage = onDocumentCreated(
 
     const senderUid: string = message.get("senderUid");
     const senderName: string = message.get("senderName") || "メンバー";
-    const text: string = message.get("text") ?? "";
+    const text = messageSummary(message);   // Step 53：本文が空で予定を貼っていれば「予定「題名」」
 
     // 部屋の書類から名前とメンバーを読む。部屋が無い（消された直後など）なら送らない
     const calendarSnap = await getFirestore().collection("calendars").doc(calendarId).get();
@@ -313,7 +328,7 @@ export const notifyDirectMessage = onDocumentCreated(
 
     const senderUid: string = message.get("senderUid");
     const senderName: string = message.get("senderName") || "メンバー";
-    const text: string = message.get("text") ?? "";
+    const text = messageSummary(message);   // Step 53：本文が空で予定を貼っていれば「予定「題名」」
 
     const chatRef = getFirestore().collection("directChats").doc(chatId);
     const chatSnap = await chatRef.get();

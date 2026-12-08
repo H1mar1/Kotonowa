@@ -1011,6 +1011,41 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 - 52-C で踏んだところ：`lastReadAt[roomId, lastReadAt]`（`[ ]` に札そのものと表を入れた。入るのは見出しの文字 1 つ `roomId.readKey`）、
   `isUnread` の答えを 3 つとも `return false`（**ビルドが通り**、赤い点が一度も出ない。②は `true`、③は比べた答え `lastMessageAt > readAt`）
 
+#### Step 53 の内訳（⑤ 予定を貼る）
+
+**設計（2026-12-08 にユーザーが選択。要件定義書 §3.6）。** 入口は 📎（トーク画面）と［トークに貼る］（詳細画面）の両方。一言を添えられる。
+発言に予定の id ＋ 題名・日時などの**写し**（`attachment`）を残す。貼れるのは読む人全員が開ける予定だけ（グループ＝そのカレンダー／DM＝2 人とも入っている共有カレンダー）、
+**ただしマイカレンダーの予定はどこにでも貼れる**（相手は押すと「この予定は見られません」）。📎 の一覧は今日以降・近い順（範囲は Claude が決めた）。
+
+| | 内容 | 状態 |
+|---|---|---|
+| 53-A | `domain/model/ChatAttachment` ＋ `ChatMessage.attachment` ＋ `sendMessage(…, attachment)` | ✅ 12-08 |
+| 53-B | `ChatRepositoryImpl`：添付を保存する・読む（発言の中の表 `attachment`） | ✅ 12-08（53-B-2 は答えを見て記入） |
+| 53-C | ルール（貼れる予定の決まり・本文が空でもよい）＋ Functions（本文が空なら「予定「題名」」）（Claude）＋公開 | ✅ 12-08 公開済み（school のふつうの発言が通ることを adb で確認） |
+| 53-D | トーク画面：吹き出しに予定のカード・押すと詳細へ／詳細画面の「見られません」 | ✅ 12-08（ビルド通過。「見られません」の文言は Claude。実機は 53-E 以降） |
+| 53-E | トーク画面：入力欄の上の添付・送る | ✅ 12-08（`setAttachment`・札の部品 `PendingAttachmentChip`・53-E-3 の `( )`・53-E-7 の直しは Claude。ビルド通過・実機は 53-F 後） |
+| 53-F | 📎：貼れる予定の一覧から選ぶ | ✅ 12-08（`openPicker` の読み方・一覧の小窓は Claude。Claude が adb で school の 📎 → 一覧 → 札 → 送信 → カード → 押すと詳細 → 戻るでトーク、を確認。確認用の発言は長押しで消した。`PERMISSION_DENIED` 0 件） |
+| 53-G | 詳細画面の［トークに貼る］：貼る先のトークを選ぶ → そのトークを開く | ✅ 12-08（`openPasteDialog`・小窓・`chatRoom` の住所と 53-G-1・2・4・5・7・9 の直しは Claude。adb でマイカレンダーの予定 → school・DM のどちらも札つきで開く、トーク一覧から DM が今までどおり開く、を確認。`PERMISSION_DENIED` 0 件） |
+| 53-H | 実機確認 | ✅ 12-08（Claude が adb で操作、ユーザーがログイン・コンソールで発言を追加・カードの手押しを担当） |
+
+- 53-A で踏んだところ：`val allDay: Instant`（「終日か」は はい／いいえ。まだ使っていないので**ビルドが通る**）
+- 53-B で踏んだところ：`toMap()` の中に `FIELD_ATTACHMENT to Date.from(at)`（表を留める欄の名前を、表の**中**の欄に使った。**ビルドが通り**、ルールの「中の欄は 6 つだけ」で全部断られる）、`FFIELD_ATT_AT`（綴り）
+- 53-D で踏んだところ：`if (message.text != null)`（`text` は `String` で `?` が無いので**いつも「はい」**。ビルドが通り、一言の無い発言に空の行が出る → `!= ""` に）、`"📝タスク"　else`（全角スペースで `else` が切れ、「`if` には `else` が要る」から連鎖）
+- 53-E で踏んだところ：`!isSending && (input.isNotBlank())||(attachment != null)`（`( )` が 1 つずつしか包まず、`&&` が先にくっついて「予定を貼っていれば送信中でも押せる」。**ビルドが通る**。`( )` は `||` の左右をまとめて包む：`!isSending && (input.isNotBlank() || attachment != null)`）
+- 53-F で踏んだところ：`scheduleRepository: ScheduleRepository,`（`private val` 抜け。材料を受け取った瞬間しか使えず、`openPicker` から `Unresolved reference`。§7-(88)）、DM の名簿の `member.uid == uid`（`uid` は**自分**。自分の入っているカレンダーには必ず自分がいるので全部「はい」になり、相手のいないカレンダーの予定まで並ぶ。**ビルドが通り**、送るとルールに断られる → `otherUid`）
+- 53-F：📎 の一覧は見張らず `first()` で 1 回だけ読む（grammar §2-(158)）。DM の「2 人とも入っている共有カレンダー」は、自分の共有カレンダーの名簿を 1 つずつ `first()` で読んで相手がいるか（`Calendar` に `memberUids` を持たせていないため）。範囲は今日の 0 時から 60 日（`PICKER_DAYS`）、終わったタスクは出さない。小窓は `ModalBottomSheet`（§3-(159)）、行は `AttachCandidate`（写し＋カレンダー名）。写しづくり `ScheduleItem.toChatAttachment()` は 53-G でも使うので domain に置いた
+- 💡 adb で 1 回目にカードを押したとき、詳細ではなくホームが出た（履歴も `[HOME]` だけ）。その後 3 回は毎回詳細が開き、再現しなかった。タップの位置ずれか操作の重なりと思われるが、原因は未確認
+- 53-G で踏んだところ：`"dm_room/{chatId}?.?attach=…"`（余分な `.?`。**ビルドが通り**、DM の住所が合わなくなる）、`dmRoom(roomId.chatId)`（予定の id を渡し忘れ。引数 1 つの古い `dmRoom` と合ってしまい**ビルドが通る**・札が付かない）、`loadAttachment(id)`（お手本 `load(itemId)` の箱の名前のまま。ここは `attachItemId`）、`it.copy(title = item.toChatAttachment())`（お手本 `loadTitle` の `{ }` の中身まで写した。借りるのは `.onSuccess { item -> }` の形だけ）、`item.calendarId == groups.id`（並び全体の箱・比べたいのは「相手が名簿にいるか」`chat.otherUid in memberUids`）
+- 53-G：住所の後ろの `?attach={attachItemId}` は**おまけの欄**（`nullable = true`・`defaultValue = null`。grammar §3-(161)）。今までの `chatRoom(id)` / `dmRoom(id)` は既定値で 1 文字も変えずに動く。貼る先は「貼ってもルールに断られないトーク」だけ（マイカレンダーの予定なら全部／共有なら そのグループと、相手が名簿にいる DM）。選ぶと小窓を閉じてから開く。トークから「戻る」で詳細画面へ
+- **53-H（2026-12-08）。** エミュレータを別ウィンドウで起動し直した（Android Studio の中の画面は `-qt-hide-window` で DNS 指定なし）。test で school に「SchoolPasteTest」を作成 →
+  ① school に一言「meeting_here」つきで貼る → 自分の吹き出しにカード＋一言。② DM にマイカレンダーの「ggrgrgrg」を一言なしで貼る → トーク一覧の最後の発言が「予定「ggrgrgrg」」
+  （DM の 📎 には school の予定も並ぶ。+tester も school のメンバー）。③ `+tester` で school のカードが左に出て、押すと詳細。④ DM のマイカレンダーのカードを押すと「この予定は見られません」。
+  ⑤ ユーザーがコンソールで DM に test 名義・本文が空の添付つき発言を足す → `+tester` に通知「test@example.com ／ 予定「NotifyPaste」」。⑥ ユーザーが手で通知→DM・カードを何度も押す → ホームに飛ぶ件は再現せず。
+  確認用の発言 3 つと SchoolPasteTest は削除。`PERMISSION_DENIED` は架空の予定 `notify_test` を開いたときの 1 件だけ（想定どおり）。エミュレータは test でログイン中。**これで Step 53（⑤ 予定を貼る）と Phase 5（チャット）の予定ステップはすべて完了。**
+- ⚠️ **53-H で見つけて直したこと（どちらも Claude）。** ① 「見られません」の上に予定の題名・日時・メモが出ていた。同じ端末で前に test がその予定を読んでいたため、見張りが**端末の写し（キャッシュ）を先に流してから**ルールに断られた。
+  失敗したら `item = null` に戻すようにした（ついでにその画面に 16dp の余白）。💡 ログアウトしても前の人が読んだ写しは端末に残る（画面には出なくなった。消すかは今後の検討）。
+  ② 一言の無い発言（カードだけ）を長押しで消せなかった（カードが押されたことを先に受け取り、吹き出しの長押しまで届かない）。カードを `Card(onClick)` から `combinedClickable(onClick, onLongClick)` に変え、自分の発言ならカードの上の長押しでも「消しますか？」が出るようにした
+
 #### Step 50 の内訳（② 消す・新着の通知）
 
 **設計（2026-11-24 にユーザーが選択。要件定義書 §3.6）。** 跡を残さず消す／自分の吹き出しの長押し → 確認ダイアログ／通知をタップするとそのトーク画面。
@@ -1929,7 +1964,7 @@ Phase1: 認証（サインアップ/ログイン/ログアウト）  ← 完了
 Phase2: 個人のスケジュール/タスク管理 + ローカル通知  ← 完了（2026-09-22）
 Phase3: 共有カレンダー + ロールベース認可  ← 完了（2026-11-17。Step 39 の手直しまで）
 Phase4: プッシュ通知                      ← 完了（2026-11-20。Step 40〜45）
-Phase5: チャット                          ← 設計済み（2026-11-22。docs/requirements.md §3.6）
+Phase5: チャット                          ← 完了（2026-12-08。Step 49〜53）
 ```
 
 各フェーズ終了時に必ず「動くアプリ」がある状態を保つ。

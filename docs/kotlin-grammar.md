@@ -726,6 +726,22 @@ calendarRepository.observeMyCalendars(uid)              // カレンダーの一
 
 💡 3 つとも**管を作り変えるだけで、まだ何も流れない**。最後に `collect`（§2）したとき、初めて見張りが始まる。
 
+### (158) 見張る管から「最初の 1 回だけ」もらう `管.first()`（2026-12-08、Step 53-F で追記）
+
+```kotlin
+val myCalendars = calendarRepository.observeMyCalendars(uid).first()
+```
+
+| 部分 | 読み方 | 意味 |
+|---|---|---|
+| `observeMyCalendars(uid)` | 〔係〕 | 見張り続ける管（Flow）をもらう |
+| `.first()` | 「〜の最初の 1 つ」 | 最初に流れてきた 1 回分だけ受け取り、**そこで見張りをやめる**。`suspend` なので `launch` の中で呼ぶ |
+
+- `collect { }` は「流れてくるたびに { } を動かす（ずっと続く）」、`first()` は「1 回もらったら終わり」。
+  📎 の一覧は選ぶ間しか開かないので、見張り続ける必要がない（Step 20 の「1 回きり／購読」の使い分けで、1 回きりの側）
+- 管が失敗で閉じられると（ルールに断られたなど）、`first()` はその失敗を投げる。`runCatching { … .first() }` で包むと、1 つ失敗してもほかを続けられる
+- 💡 窓口に「1 回だけ読む」係を新しく足さなくても、見張る係 ＋ `first()` で代わりになる
+
 ## §3 Compose 特有
 
 ### ⑪ `remember` 系 — 作り直しを防ぐ
@@ -1634,6 +1650,47 @@ Text(
 | `Modifier.weight(1f)` | | 同じ `Row` の中の残りの幅を全部もらう（§3-(96)）。名前にこれを付けると、右端の時刻は自分の幅だけ取り、名前が長くても押し出されない |
 
 💡 トーク一覧では、DM の名前がメールアドレスのままだと長く、時刻を右端から押し出してしまう。`weight(1f)` ＋ `maxLines = 1` ＋ `Ellipsis` の 3 つ組で「名前は縮む・時刻は必ず見える」にしている。
+
+### (159) 画面の下からせり上がる小窓 `ModalBottomSheet`（2026-12-08、Step 53-F で追記）
+
+```kotlin
+if (uiState.isPickerOpen) {
+    ModalBottomSheet(onDismissRequest = onClosePicker) {
+        Text("貼る予定を選ぶ")
+        // …一覧
+    }
+}
+```
+
+- `AlertDialog`（§3-(149)）の仲間で、真ん中ではなく**画面の下から**出る。選ぶものが多いときに向く
+- `onDismissRequest` は「小窓の外を押した・下へスワイプした・端末の『戻る』」で鳴る。開く・閉じるは画面が持たず、頭脳の箱（`isPickerOpen`）を見るだけ（消す確認のダイアログと同じ）
+- 実験中の部品なので `@OptIn(ExperimentalMaterial3Api::class)` が要る（§3-(90)）
+- ⚠️ Preview では開かないので、中の行だけを別の Preview で並べて見る
+
+### (161) 住所の「付けても付けなくてもよい欄」 `"chat_room/{calendarId}?attach={attachItemId}"`（2026-12-08、Step 53-G で追記）
+
+```kotlin
+const val CHAT_ROOM = "chat_room/{calendarId}?attach={attachItemId}"
+
+fun chatRoom(calendarId: String, attachItemId: String? = null) =
+    if (attachItemId == null) "chat_room/$calendarId" else "chat_room/$calendarId?attach=$attachItemId"
+
+navArgument("attachItemId") {
+    type = NavType.StringType
+    nullable = true      // 無くてもよい
+    defaultValue = null  // 無いときは null
+}
+```
+
+| 部分 | 意味 |
+|---|---|
+| `/{calendarId}` | **必ず要る**欄（§3-(124)）。無いと着地できない |
+| `?attach={attachItemId}` | `?` から後ろは**おまけの欄**。付けても付けなくても同じ画面に着地する。`attach` は住所に書く札、`{attachItemId}` は頭脳が受け取る名前 |
+| `nullable = true` / `defaultValue = null` | おまけの欄の宣言。これが無いと「おまけ」にならず、付いていない住所で落ちる |
+
+- 今までの `navigate(Routes.chatRoom(id))` は、引数の既定値（`= null`）のおかげで 1 文字も変えずに動く
+- 頭脳は `savedStateHandle["attachItemId"]` で受け取る。付いていなければ `null`（§4-(87) の「無いのはバグではない」側。`checkNotNull` は使わない）
+- ⚠️ `{ }` の中の名前は、`navArgument("…")` と `savedStateHandle["…"]` の 3 か所で同じ綴りにする（49-F で踏んだところ）
 
 ## §4 その他
 
@@ -3263,6 +3320,43 @@ combine(
 
 §2-(143) の②と同じ。**管を並べた順に、`{ }` の左の名前に入る**（1 本目が `groups`、3 本目が `lastReadAt`）。
 3 本のどれか 1 本が流れてきたら、残りの「最後の値」と組にして `{ }` が動く。トーク画面で読む（名刺が書き換わる）と 3 本目が流れ、行が作り直されて赤い点が消える。
+
+### (157) 約束（interface）の引数に既定値を書く — 実装（override）には書かない（2026-12-08、Step 53-A で追記）
+
+```kotlin
+// 約束（domain/repository/ChatRepository.kt）
+suspend fun sendMessage(roomId: ChatRoomId, text: String, attachment: ChatAttachment? = null): Result<Unit>
+
+// 実装（data/repository/ChatRepositoryImpl.kt）
+override suspend fun sendMessage(roomId: ChatRoomId, text: String, attachment: ChatAttachment?): Result<Unit> = …
+```
+
+| 書き方 | 意味 |
+|---|---|
+| 約束の側の `= null` | 呼ぶ人が 3 つ目を書かなければ `null` を渡したことにする（§4-(57) の既定値と同じ）。今までの `sendMessage(roomId, text)` が直さずにそのまま動く |
+| 実装の側に `= null` が無い | 既定値は**約束の側にしか書けない**（`override` に書くと「書けません」とビルドが止まる）。約束に書いた既定値が、実装を呼ぶときにも使われる |
+
+お品書き（約束）に「ご飯の量：指定が無ければ普通盛り」と書いておけば、厨房（実装）は毎回それに従う、というたとえ。
+厨房が勝手に「指定が無ければ大盛り」と別の決まりを持てると、注文した人が混乱するので、決まりはお品書きの 1 か所にしか書けない。
+
+### (160) 並びの 1 つずつから並びを作って 1 本につなぐ `flatMap { }` ／ 条件に合うものを除く `filterNot { }`（2026-12-08、Step 53-F で追記）
+
+```kotlin
+val candidates = sources.flatMap { (calendarId, calendarName) ->
+    scheduleRepository.observeItems(calendarId, from, to).first()   // カレンダー 1 つ → 予定の並び
+        .filterNot { item -> item is ScheduleItem.Task && item.isCompleted }
+        .map { item -> AttachCandidate(item.toChatAttachment(), calendarName) }
+}
+```
+
+| 道具 | 1 つから何ができる | 結果 |
+|---|---|---|
+| `map { }`（§4-(143)） | 1 つ | 元と同じ数の並び |
+| `flatMap { }` | **並び**（0 個でも 5 個でも） | それを全部つなげた 1 本の並び（`[[a, b], [], [c]]` → `[a, b, c]`） |
+| `filter { }`（§4-(95)） | — | 条件に**合う**ものだけ残す |
+| `filterNot { }` | — | 条件に**合う**ものを除く（`filter { !(…) }` と同じ） |
+
+`{ (calendarId, calendarName) -> }` は、組（`id to 名前`）を 2 つの名前に分けて受け取る書き方（§4-(155) の `{ (key, value) -> }` と同じ）。
 
 ## §5 判定（条件分岐）
 

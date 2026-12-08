@@ -5,19 +5,30 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.kotonowa.domain.repository.AuthRepository
 import com.example.kotonowa.domain.repository.CalendarRepository
+import com.example.kotonowa.domain.model.ChatAttachment
 import com.example.kotonowa.domain.model.ChatMessage
 import com.example.kotonowa.domain.model.ChatRoomId
+import com.example.kotonowa.domain.model.ScheduleItem
 import com.example.kotonowa.domain.model.readKey
+import com.example.kotonowa.domain.model.toChatAttachment
+import com.example.kotonowa.domain.repository.ScheduleRepository
 import com.example.kotonowa.domain.repository.ChatReadRepository
 import com.example.kotonowa.domain.repository.ChatRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
+
+/** 📎 の一覧に並べる範囲（今日から何日先まで。Step 53-F で Claude が決めた） */
+private const val PICKER_DAYS = 60L
 
 /** 1 回の発言の長さの上限。ルール（firestore.rules の text.size() <= 1000）と同じ数にする */
 private const val MAX_MESSAGE_LENGTH = 1000
@@ -36,13 +47,16 @@ class ChatRoomViewModel @Inject constructor(
     private val chatRepository: ChatRepository,
     // TODO(52-B-1) 未読の窓口（52-A）。すぐ上の 1 行と同じ形。名前は chatReadRepository、〔型〕は ChatReadRepository
     private val chatReadRepository: ChatReadRepository,
+    // TODO(53-F-2) 予定の窓口（Step 14）。📎 の一覧で、カレンダーごとに予定を読むのに使う
+    //   すぐ上の 1 行と同じ形。名前は scheduleRepository、〔型〕は scheduleRepository
+    private val scheduleRepository: ScheduleRepository,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     // 自分の uid（「自分の発言か」の判定と、DM の相手を決めるのに使う）
     private val myUid: String? = authRepository.currentUser?.uid
 
-    // 窓口に渡す「どのトークか」の札（Step 51-B / 51-F）。
+    // 窓口に渡す「どのトークか」の札（Step 51-B / 5-F）。
     // この画面は 2 つの住所から開かれる：グループ "chat_room/{calendarId}" ／ DM "dm_room/{chatId}"。
     // どちらの穴に値が入っているかで、グループか DM かを見分ける（入っていない方は null）
     private val roomId: ChatRoomId = run {
@@ -59,6 +73,9 @@ class ChatRoomViewModel @Inject constructor(
         }
     }
 
+    // Step 53-G：詳細画面の［トークに貼る］から開かれたときだけ、貼る予定の id が入っている（住所の ?attach=…。無ければ null）
+    private val attachItemId: String? = savedStateHandle["attachItemId"]
+
     // 自分の uid は最初に 1 回入れておく（画面が「自分の発言か」を判定するため）
     private val _uiState =
         MutableStateFlow(ChatRoomUiState(myUid = myUid))
@@ -67,6 +84,23 @@ class ChatRoomViewModel @Inject constructor(
     init {
         loadTitle()
         observeMessages()
+        // TODO(53-G-4) 貼る予定の id があれば（null でなければ）、その予定を読んで札に置く（下の loadAttachment を、その id で呼ぶ）
+        //   Step 19-C の編集画面と同じ形：if (itemId != null) load(itemId)（if の中では ? が外れた String として渡せる）
+        if (attachItemId != null) loadAttachment(attachItemId)
+    }
+
+    /**
+     * 詳細画面の［トークに貼る］から来たとき、その予定を 1 回読んで、写しを札に置く（Step 53-G）。
+     * 1 回きりで読む（getItem。編集画面の load と同じ側）。読めなければ札を出さないだけ（話すのには困らない）
+     */
+    private fun loadAttachment(itemId: String) {
+        viewModelScope.launch {
+            // TODO(53-G-5) 誰の：予定の窓口〔箱〕scheduleRepository の ／ 何をする：この予定（itemId）を 1 回読む〔係〕getItem
+            //   読めたら（.onSuccess { item -> … }）、写しにして（item.toChatAttachment()。53-F-6）札に置く（setAttachment〔係〕。53-E）
+            //   形は loadTitle の calendarRepository.getCalendar(…).onSuccess { calendar -> … } と同じ。{ } の中は setAttachment(…) の 1 行
+            scheduleRepository.getItem(itemId)
+                .onSuccess { item -> setAttachment(item.toChatAttachment()) }
+        }
     }
 
     /**
@@ -145,15 +179,135 @@ class ChatRoomViewModel @Inject constructor(
         _uiState.update { it.copy(input = text) }
     }
 
+    /**
+     * 次の発言に貼る予定を置く（Step 53-E。Claude が書いた）。
+     * 呼ぶのは 53-F（📎 の一覧で選んだ）と 53-G（詳細画面の［トークに貼る］から開いた）。置くだけで、送るのは［送信］
+     */
+    fun setAttachment(attachment: ChatAttachment) {
+        _uiState.update { it.copy(pendingAttachment = attachment) }
+    }
+
+    /**
+     * 📎 が押された（Step 53-F）。一覧を開いて、貼れる予定を 1 回だけ読む。
+     *
+     * 見張らずに 1 回きりにするのは、選ぶ間の短い時間しか開かないため（Step 20 の「1 回きり／購読」の使い分け。
+     * 編集画面の getItem と同じ側）。見張る管（Flow）から最初の 1 回だけもらう道具が first()（grammar §2-(158)）。
+     *
+     * 貼れるカレンダー（要件定義書 §3.6）：
+     *  グループ … そのカレンダー ＋ マイカレンダー
+     *  DM      … 2 人とも入っている共有カレンダー ＋ マイカレンダー
+     */
+    fun openPicker() {
+        val uid = myUid ?: return
+        _uiState.update {
+            it.copy(
+                isPickerOpen = true,
+                isPickerLoading = true,
+                pickerCandidates = emptyList()
+            )
+        }
+
+        viewModelScope.launch {
+            try {
+                // 自分が入っている共有カレンダー（マイカレンダーは書類が無いのでここには来ない。Step 33）
+                val myCalendars = calendarRepository.observeMyCalendars(uid).first()
+
+                // そのうち、このトークに貼ってよい共有カレンダー
+                val sharedCalendars = when (roomId) {
+                    // TODO(53-F-3) グループ：このトークのカレンダーだけ。{ } の中は「この 1 つを残すか」の条件
+                    //   誰の：このカレンダー〔箱〕calendar の ／ id が、札の calendarId（roomId.calendarId）と同じか（==）
+                    //   filter { } は条件に合うものだけ残す（grammar §4-(95)。升目の dayItems と同じ道具）
+                    is ChatRoomId.Group -> myCalendars.filter { calendar -> calendar.id == roomId.calendarId }
+
+                    is ChatRoomId.Direct -> {
+                        // 相手の uid は DM の部屋から（loadTitle と同じ 1 回読み）。読めなければ共有カレンダーは無し扱い
+                        val otherUid =
+                            chatRepository.getDirectChat(roomId.chatId, uid).getOrNull()?.otherUid
+                        myCalendars.filter { calendar ->
+                            // そのカレンダーの名簿を 1 回読む（自分はメンバーなので読める。Step 34-E のルール）
+                            //   読めなかったら「相手はいない」扱い（その 1 つを出さないだけで、ほかは出す）
+                            val members = runCatching {
+                                calendarRepository.observeMembers(calendar.id).first()
+                            }
+                                .getOrDefault(emptyList())
+                            // TODO(53-F-4) 相手もこの名簿にいるか。{ } の中は「この 1 行は相手か」の条件
+                            //   誰の：名簿の行〔箱〕member の ／ uid が、相手の uid（otherUid）と同じか
+                            //   any { } は「1 つでも条件に合うものがあるか」（grammar §4-(125)。52-D の groups.any { } と同じ道具）
+                            members.any { member -> member.uid == otherUid }
+                        }
+                    }
+                }
+
+                // 読みに行くカレンダー：共有（名前つき）＋ マイカレンダー（id ＝ 自分の uid。Step 33）
+                val sources =
+                    sharedCalendars.map { calendar -> calendar.id to calendar.name } + (uid to "マイカレンダー")
+
+                // 今日の 0 時から PICKER_DAYS 日先まで（observeItems は「from 以上・to 未満」。Step 23 の observeMonth と同じ係）
+                val zone = ZoneId.systemDefault()
+                val from = LocalDate.now().atStartOfDay(zone).toInstant()
+                val to = from.plus(PICKER_DAYS, ChronoUnit.DAYS)
+
+                val candidates = sources.flatMap { (calendarId, calendarName) ->
+                    // 1 つのカレンダーが読めなくても、ほかの分は出す（Step 30 の runCatching と同じ考え方）
+                    val items = runCatching {
+                        scheduleRepository.observeItems(calendarId, from, to).first()
+                    }
+                        .getOrDefault(emptyList())
+                    items
+                        .filterNot { item -> item is ScheduleItem.Task && item.isCompleted }   // 終わったタスクは貼らない
+                        .map { item -> AttachCandidate(item.toChatAttachment(), calendarName) }
+                }
+                    // TODO(53-F-5) 近い順（at の小さい順）に並べる。これが candidates に入る
+                    //   お手本は §4-(125) の sortedBy { }。誰の：この行〔箱〕candidate の写し（attachment）の at で並べる
+                    .sortedBy { candidate -> candidate.attachment.at }
+
+                _uiState.update { it.copy(isPickerLoading = false, pickerCandidates = candidates) }
+            } catch (e: CancellationException) {
+                throw e   // 取り止めの合図は失敗ではない（grammar §2-(91)）
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isPickerLoading = false,
+                        errorMessage = "予定を読み込めませんでした"
+                    )
+                }
+            }
+        }
+    }
+
+    /** 📎 の一覧の外・「閉じる」が押された（Step 53-F。Claude が書いた） */
+    fun closePicker() {
+        _uiState.update { it.copy(isPickerOpen = false) }
+    }
+
+    /** 📎 の一覧で 1 つ選ばれた（Step 53-F） */
+    fun pickAttachment(attachment: ChatAttachment) {
+        // TODO(53-F-7) 誰の：状態の箱を ／ 何をする：札（pendingAttachment）に選ばれた attachment を置き、一覧を閉じる（isPickerOpen を false）
+        //   1 つの copy の中に「項目名 = 値」を 2 つ、, で区切って書く（53-E-5 と同じ）
+        _uiState.update { it.copy(pendingAttachment = attachment, isPickerOpen = false) }
+    }
+
+    /** 入力欄の上の札の ✕ が押された（Step 53-E） */
+    fun clearAttachment() {
+        // TODO(53-E-2) 誰の：状態の箱を ／ 何をする：pendingAttachment を無し（null）に戻す
+        //   すぐ上の setAttachment と同じ形（入れる値だけ違う）。dismissDelete とも同じ形
+        _uiState.update { it.copy(pendingAttachment = null) }
+    }
+
     /** 送信ボタンが押された */
     fun send() {
         val state = _uiState.value
         // 前後の空白・改行を取り除いた本文（空白だけの発言を送らせない）
         val text = state.input.trim()
+        // 貼る予定（Step 53-E）。送っている間に札が変わっても、押した瞬間のものを送るよう手元に写す（state と同じ理由）
+        val attachment = state.pendingAttachment
 
         // TODO(49-D-5) 門番 2 つ：本文が空（isEmpty()）か、送っている途中（state.isSending）なら、何もせず帰る（return）
         //   「または」は ||。ScheduleEditViewModel.save() の二度押し防止と同じ考え方
-        if (text.isEmpty() || state.isSending) return
+        // TODO(53-E-3) 門番を書き換える：予定を貼っていれば、本文が空でも送れる（53-C のルールの「size > 0 || 添付あり」と同じ考え）
+        //   帰るのは「本文が空 かつ 貼る予定も無い（attachment == null）」か「送っている途中」のとき
+        //   「かつ」は &&。&& は || より先に計算される（grammar §4-(81)）が、読みやすいように ( ) で包むとよい
+        if ((text == "" && attachment == null) || state.isSending) return
 
         // 長すぎる発言は、ルールに断られる前にここで止める（Claude が書いた）
         if (text.length > MAX_MESSAGE_LENGTH) {
@@ -165,9 +319,19 @@ class ChatRoomViewModel @Inject constructor(
 
         viewModelScope.launch {
             // TODO(49-D-6) 誰の：チャットの窓口（chatRepository）の ／ 何をする：このカレンダー（calendarId）に、本文 text を送る
-            chatRepository.sendMessage(roomId, text)
+            // TODO(53-E-4) 3 つ目に、貼る予定（attachment〔箱〕）も渡す（53-A で約束に足した 3 つ目の引数。null なら貼らない発言になる）
+            chatRepository.sendMessage(roomId, text, attachment)
                 // 送れたら入力欄を空にする（送ったのに文字が残っていると、もう一度送ってしまう）
-                .onSuccess { _uiState.update { it.copy(isSending = false, input = "") } }
+                // TODO(53-E-5) 札も外す：copy の中に「pendingAttachment を無し（null）に」を 1 つ足す（input = "" と同じく「項目名 = 値」。, で区切る）
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(
+                            isSending = false,
+                            input = "",
+                            pendingAttachment = null
+                        )
+                    }
+                }
                 // 送れなかったら、打った文字は残したまま一言だけ出す（打ち直さなくてよいように）
                 .onFailure {
                     _uiState.update {

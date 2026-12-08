@@ -1,5 +1,7 @@
 package com.example.kotonowa.presentation.calendar.detail
 
+import com.example.kotonowa.domain.model.ChatRoomId
+import java.time.Instant
 import com.example.kotonowa.domain.model.ScheduleItem
 
 /**
@@ -32,4 +34,22 @@ data class ScheduleDetailUiState(
      */
     // TODO(38-C-1) 型は「はい／いいえ」、最初は「いいえ」
     val canEdit: Boolean = false,
+
+    // Step 53-G：［トークに貼る］の「貼る先を選ぶ」小窓（Claude が書いた）。開く・閉じる・読み込み中・並べるトーク
+    val isPasteDialogOpen: Boolean = false,
+    val isPasteLoading: Boolean = false,
+    val pasteTargets: List<PasteTarget> = emptyList(),
+)
+
+/**
+ * ［トークに貼る］の貼る先 1 つ（Step 53-G。Claude が書いた）。トーク一覧の行（ChatListRow）を小さくしたもの。
+ *
+ * @property roomId どのトークか（グループか DM か。NavHost が行き先を決めるのに使う）
+ * @property title 名前（グループならカレンダー名、DM なら相手の名前）
+ * @property lastMessageAt 最後の発言の時刻（トーク一覧と同じく新しい順に並べるため）
+ */
+data class PasteTarget(
+    val roomId: ChatRoomId,
+    val title: String,
+    val lastMessageAt: Instant?,
 )
