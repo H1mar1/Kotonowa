@@ -2,6 +2,9 @@ package com.example.kotonowa.di
 
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.firestoreSettings
+import com.google.firebase.firestore.memoryCacheSettings
+import com.google.firebase.firestore.memoryEagerGcSettings
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.messaging.FirebaseMessaging
 import dagger.Module
@@ -24,9 +27,36 @@ object FirebaseModule {
     @Singleton
     fun provideFirebaseAuth(): FirebaseAuth = FirebaseAuth.getInstance()
 
+    /**
+     * Firestore の窓口（Step 54 で設定を足した）。
+     *
+     * 読んだ書類の写し（キャッシュ）を、端末のファイルではなく**メモリだけ**に置き、
+     * 見張りが外れた書類の写しはすぐ捨てる（2026-12-08 にユーザーが選択）。
+     * ログアウトすると全画面の見張りが止まるので、前の人の予定・トークの写しが端末に残らない。
+     * 代わりに、電波の無い所でアプリを開き直すと前回の予定は出ない（要件定義書 §7 のオフライン対応）。
+     *
+     * ⚠️ 設定は「窓口を初めて使う前」にしか変えられない。ここ（Hilt が窓口を初めて作る場所）で必ず済ませる。
+     */
     @Provides
     @Singleton
-    fun provideFirebaseFirestore(): FirebaseFirestore = FirebaseFirestore.getInstance()
+    fun provideFirebaseFirestore(): FirebaseFirestore {
+        // 設定の紙を作る（Claude が書いた。grammar §4-(162)）
+        //   写しの置き場所 … メモリ（memoryCacheSettings）
+        //   捨て方       … 見張りが外れたらすぐ捨てる（memoryEagerGcSettings。Eager ＝「待たずに」）
+        val settings = firestoreSettings {
+            setLocalCacheSettings(
+                memoryCacheSettings {
+                    setGcSettings(memoryEagerGcSettings { })
+                }
+            )
+        }
+
+        return FirebaseFirestore.getInstance().apply {
+            // この窓口の設定を、上で作った紙に差し替える（apply の中なので「この窓口の」は書かなくてよい。grammar §8-(139)。
+            //   ユーザーの依頼で Claude が書いた）
+            firestoreSettings = settings
+        }
+    }
 
     // プッシュ通知の受付（Step 41）。端末の宛先（FCM トークン）をもらうのに使う
     @Provides
