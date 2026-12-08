@@ -7,6 +7,7 @@ import java.time.Instant
  *
  * Firestore の `calendars/{calendarId}/messages/{messageId}` に対応する（要件定義書 §3.6・§4）。
  * ③ の DM でも同じ形を使う（置き場所が `directChats/{chatId}/messages` に変わるだけ）。
+ * ⑤（Step 53）で、貼った予定の写し attachment を足した。
  */
 data class ChatMessage(
     //  id         … この発言の ID（書類の住所）
@@ -20,4 +21,8 @@ data class ChatMessage(
     val senderName: String,
     val text: String,
     val createdAt: Instant,
+    // Step 53：貼った予定（無ければ null）。ほとんどの発言には無いので、既定値を null にしておく
+    //   （Preview などで ChatMessage を作っている所を直さずに済む。代わりに、読み込み（53-B）で入れ忘れてもビルドは止めてくれない）
+    // TODO(53-A-2) 〔型〕：すぐ上で作った ChatAttachment の、「無いかもしれない」版（§4-⑯ の ?）
+    val attachment: ChatAttachment? = null,
 )

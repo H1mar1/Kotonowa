@@ -271,6 +271,9 @@ fun KotonowaNavHost(
         ) {
             ChatRoomScreen(
                 onNavigateBack = { navController.popBackStack() },
+                // TODO(53-D-4) 予定のカードが押されたら：誰の：地図の係（navController）の ／ 何をする：その予定（itemId）の詳細画面の住所へ行く
+                //   お手本は HOME の onItemClick = { id -> navController.navigate(Routes.scheduleDetail(id)) }（まったく同じ形）
+                onAttachmentClick = { itemId -> navController.navigate(Routes.scheduleDetail(itemId)) },
             )
         }
 
@@ -284,6 +287,8 @@ fun KotonowaNavHost(
         ) {
             ChatRoomScreen(
                 onNavigateBack = { navController.popBackStack() },
+                // TODO(53-D-4) すぐ上の CHAT_ROOM と同じ 1 行（DM でも、押したら同じ詳細画面へ）
+                onAttachmentClick = { itemId -> navController.navigate(Routes.scheduleDetail(itemId)) },
             )
         }
 

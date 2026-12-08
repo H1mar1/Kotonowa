@@ -63,17 +63,67 @@ service cloud.firestore {
 
     // 新しい発言の中身が正しいか（Step 49 で書いた条件を、Step 51 で DM と共有するため関数にした）
     function isValidNewMessage() {
-      // 書いてよい項目はこの 4 つだけ（余計な項目を足させない）
-      return request.resource.data.keys().hasOnly(['senderUid', 'senderName', 'text', 'createdAt'])
+      // 書いてよい項目はこの 5 つだけ（余計な項目を足させない）。attachment（貼った予定の写し。Step 53）は無くてもよい
+      return request.resource.data.keys().hasOnly(['senderUid', 'senderName', 'text', 'createdAt', 'attachment'])
         // 送り主は自分。名前は通行証の名前かメール（他人の名前を名乗らせない。Step 46 の isOwnNameAndEmail と同じ考え方）
         && request.resource.data.senderUid == request.auth.uid
         && request.resource.data.senderName in [request.auth.token.get('name', null), request.auth.token.email]
-        // 本文は 1〜1000 文字の文字列
+        // 本文は 1000 文字までの文字列。空でよいのは予定を貼ったときだけ（Step 53。一言を添えずに貼れる）
         && request.resource.data.text is string
-        && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 1000
+        && (request.resource.data.text.size() > 0 || hasAttachment())
+        // 貼るなら、写しの形が正しく、本物の予定と合っていること（下の isValidAttachment）
+        && (!hasAttachment() || isValidAttachment())
         // 時刻はサーバーの時刻（serverTimestamp）だけ。端末の時計で過去・未来の発言を作らせない
         && request.resource.data.createdAt == request.time;
+    }
+
+    // 発言に予定を貼っているか（Step 53）
+    function hasAttachment() {
+      return 'attachment' in request.resource.data;
+    }
+
+    // 貼った予定の写しが正しいか（Step 53）。
+    // 形：6 つの項目がちょうどそろい、それぞれの型が合っている（ChatRepositoryImpl の toMap と同じ名札）。
+    // 中身：本物の予定（events/{itemId}）が、写しに書いたカレンダーに入っていて、題名も同じ。
+    //   → 存在しない予定や、他のカレンダーの予定を「このカレンダーの予定です」と偽って貼らせない。
+    //   ルールの get はルールに縛られずに読めるので、ここで題名を照合しても、読めない人に中身が漏れることはない。
+    function isValidAttachment() {
+      let a = request.resource.data.attachment;
+      let item = get(/databases/$(database)/documents/events/$(a.itemId)).data;
+      return a is map
+        && a.keys().hasOnly(['itemId', 'calendarId', 'title', 'isTask', 'at', 'allDay'])
+        && a.keys().hasAll(['itemId', 'calendarId', 'title', 'isTask', 'at', 'allDay'])
+        && a.itemId is string
+        && a.calendarId is string
+        && a.title is string
+        && a.isTask is bool
+        && a.at is timestamp
+        && a.allDay is bool
+        && item.calendarId == a.calendarId
+        && item.title == a.title;
+    }
+
+    // この予定は「自分のマイカレンダーの予定」か（Step 53。マイカレンダーの id ＝ 自分の uid）。
+    // マイカレンダーの予定だけは例外で、どのトークにも貼れる（相手は押すと「この予定は見られません」。要件定義書 §3.6）
+    function isMyCalendarAttachment() {
+      return request.resource.data.attachment.calendarId == request.auth.uid;
+    }
+
+    // グループのトークに貼ってよい予定か（Step 53）：そのカレンダーの予定（メンバー全員が開ける）か、自分のマイカレンダーの予定
+    function canAttachToGroup(calendarId) {
+      return !hasAttachment()
+        || request.resource.data.attachment.calendarId == calendarId
+        || isMyCalendarAttachment();
+    }
+
+    // DM に貼ってよい予定か（Step 53）：2 人とも入っている共有カレンダーの予定（相手も開ける）か、自分のマイカレンダーの予定。
+    // マイカレンダーを先に見る（|| は左が「はい」なら右を見ない。§4-(122)）。マイカレンダーには calendars の書類が無いので、get させない
+    function canAttachToDm(chatId) {
+      return !hasAttachment()
+        || isMyCalendarAttachment()
+        || (request.auth.uid in get(/databases/$(database)/documents/calendars/$(request.resource.data.attachment.calendarId)).data.memberUids
+            && dmOtherUid(chatId) in get(/databases/$(database)/documents/calendars/$(request.resource.data.attachment.calendarId)).data.memberUids);
     }
 
     // DM の部屋の id（「小さい uid_大きい uid」）の中に自分がいるか（Step 51-D）。
@@ -192,10 +242,11 @@ service cloud.firestore {
         allow read: if request.auth != null
           && request.auth.uid in get(/databases/$(database)/documents/calendars/$(calendarId)).data.memberUids;
 
-        // 中身の条件は上の isValidNewMessage（DM と共有）
+        // 中身の条件は上の isValidNewMessage（DM と共有）。予定を貼るなら、このカレンダーの予定かマイカレンダーの予定だけ（Step 53）
         allow create: if request.auth != null
           && request.auth.uid in get(/databases/$(database)/documents/calendars/$(calendarId)).data.memberUids
-          && isValidNewMessage();
+          && isValidNewMessage()
+          && canAttachToGroup(calendarId);
 
         // 書き換えは誰にもさせない（「削除されました」と残す形は採らなかった。Step 50）
         allow update: if false;
@@ -253,7 +304,8 @@ service cloud.firestore {
 
         allow create: if request.auth != null
           && isDmMember(chatId)
-          && isValidNewMessage();
+          && isValidNewMessage()
+          && canAttachToDm(chatId);   // 予定を貼るなら、2 人とも入っている共有カレンダーの予定かマイカレンダーの予定だけ（Step 53）
 
         allow update: if false;
 

@@ -171,6 +171,15 @@ Phase2 のUI実装時に、必要なメッセージが出揃ってからまと�
   - 「共有カレンダーを一緒にしている」を確かめるのは**部屋を作るときだけ**。作ったあとは、どちらかがそのカレンダーを抜けても読み書きを続けられる（ルールは「部屋の 2 人か」だけを見る）
   - DM の新着通知は**いつも届く**（招待と同じ。通知設定の ON/OFF の対象外）
   - 入口はメンバー画面の他の人の行の［メッセージ］。部屋が無ければ作ってから開く
+- **⑤ 予定を貼る（Step 53。2026-12-08 にユーザーが選択）**
+  - **入口は 2 つ**：トーク画面の入力欄の横の 📎（予定を選ぶ一覧）／予定の詳細画面の［トークに貼る］（トーク一覧と同じ並びの小窓から貼る先を選ぶ → そのトークを開く）。
+    どちらも、選んだ予定は入力欄の上に「添付」として出て、**一言を添えて**送れる（本文は空でもよい）
+  - 発言には予定の **id ＋ カレンダー id ＋ 題名・種類（予定／タスク）・日時・終日の写し**を残す（`senderName` と同じく貼った時点の写し。開くたびに予定を読みに行かない）。
+    あとで予定を編集・削除しても吹き出しは貼った時のまま。押すとその予定の詳細画面へ
+  - **貼れる予定（読む人全員が詳細を開けるものだけ）**：グループ＝そのカレンダーの予定／DM＝2 人とも入っている共有カレンダーの予定。
+    📎 の一覧もこの決まりで並べる（グループはそのカレンダーだけ、DM は 2 人とも入っている共有カレンダー全部。今日以降・近い順）。ルールでも同じ決まりを確かめる
+  - **例外：マイカレンダーの予定はどのトークにも貼れる**（「この日は空いてない」を伝える用）。相手には写した題名・日時が見え、押すと詳細画面で「この予定は見られません」
+  - 通知・トーク一覧の最後の発言は、本文が空なら「予定「題名」」（タスクなら「タスク「題名」」）
 
 ---
 
@@ -185,7 +194,7 @@ Phase2 のUI実装時に、必要なメッセージが出揃ってからまと�
 | `calendars/{calendarId}/members` | サブコレクション | uid, role(owner/editor/viewer), joinedAt, invitedBy |
 | `events` | トップレベル（calendarId参照） | eventId, calendarId, type(event/task), title, description, startAt, endAt, allDay, dueAt, isCompleted, sortAt, createdBy, reminderMinutesBefore, updatedAt |
 | `invites` | トップレベル | inviteId, calendarId, **calendarName**, invitedEmail, role, status, invitedBy, createdAt |
-| `calendars/{calendarId}/messages`（Phase 5 案） | サブコレクション | messageId, senderUid, senderName, text, attachedItemId?, createdAt |
+| `calendars/{calendarId}/messages`（Phase 5 案） | サブコレクション | messageId, senderUid, senderName, text, attachment?（itemId, calendarId, title, isTask, at, allDay。Step 53）, createdAt |
 | `directChats`（Phase 5） | トップレベル | chatId（2 人の uid を小さい順に `_` でつなぐ）, memberUids[2], **memberNames{uid: 名前}**, viaCalendarId, lastMessageText, lastMessageAt, createdAt |
 | `directChats/{chatId}/messages`（Phase 5 案） | サブコレクション | グループの messages と同じ |
 

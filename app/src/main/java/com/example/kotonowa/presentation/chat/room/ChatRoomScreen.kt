@@ -18,9 +18,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -33,9 +36,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.kotonowa.domain.model.ChatAttachment
 import com.example.kotonowa.domain.model.ChatMessage
 import com.example.kotonowa.ui.theme.KotonowaTheme
 import java.time.Instant
@@ -45,14 +50,20 @@ import java.time.format.DateTimeFormatter
 /** 吹き出しの横の時刻（「15:04」） */
 private val TIME_FORMATTER = DateTimeFormatter.ofPattern("H:mm")
 
+/** 貼った予定のカードの日時（Step 53-D）。一覧の行（CalendarScreen）と同じ書式：「8/14(金) 14:00」「8/14(金) 終日」 */
+private val CARD_DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("M/d(E) H:mm")
+private val CARD_DATE_FORMATTER = DateTimeFormatter.ofPattern("M/d(E)")
+
 /**
  * トーク画面（Step 49-D）。ViewModel 係。見た目は [ChatRoomContent]。
  *
  * @param onNavigateBack 上のバーの「＜」が押されたら鳴らす呼び鈴（行き先は NavHost が決める）
+ * @param onAttachmentClick 吹き出しの予定のカードが押されたら、その予定の id を添えて鳴らす呼び鈴（Step 53-D。行き先は NavHost が決める）
  */
 @Composable
 fun ChatRoomScreen(
     onNavigateBack: () -> Unit,
+    onAttachmentClick: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ChatRoomViewModel = hiltViewModel(),
 ) {
@@ -62,12 +73,20 @@ fun ChatRoomScreen(
         uiState = uiState,
         onInputChange = viewModel::onInputChange,
         onSend = viewModel::send,
+        // TODO(53-E-6) 札の ✕：頭脳の clearAttachment を、見た目係にそのまま手渡す（すぐ上の onSend と同じ形。§1-(78) の①）
+        onClearAttachment = viewModel::clearAttachment,
+        // Step 53-F：📎 の一覧（開く・閉じるは Claude が繋いだ）
+        onOpenPicker = viewModel::openPicker,
+        onClosePicker = viewModel::closePicker,
+        // TODO(53-F-8) 一覧で選ばれたら：頭脳の pickAttachment を、見た目係にそのまま手渡す（すぐ上の 2 行と同じ形）
+        onPickAttachment = viewModel::pickAttachment,
         // TODO(50-D-1) 頭脳の 3 つの仕事を、見た目係にそのまま手渡す（すぐ上の 2 行と同じ形。§1-(78) の①）
         //   長押し … onMessageLongPress ／ ［やめる］… dismissDelete ／ ［消す］… confirmDelete
         onMessageLongPress = viewModel::onMessageLongPress,
         onDismissDelete = viewModel::dismissDelete,
         onConfirmDelete = viewModel::confirmDelete,
         onNavigateBack = onNavigateBack,
+        onAttachmentClick = onAttachmentClick,
         modifier = modifier,
     )
 }
@@ -78,10 +97,15 @@ private fun ChatRoomContent(
     uiState: ChatRoomUiState,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
+    onClearAttachment: () -> Unit,
+    onOpenPicker: () -> Unit,
+    onClosePicker: () -> Unit,
+    onPickAttachment: (ChatAttachment) -> Unit,
     onMessageLongPress: (ChatMessage) -> Unit,
     onDismissDelete: () -> Unit,
     onConfirmDelete: () -> Unit,
     onNavigateBack: () -> Unit,
+    onAttachmentClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // 「この発言を消しますか？」（Step 50。grammar §3-(149)）。
@@ -100,6 +124,16 @@ private fun ChatRoomContent(
             dismissButton = {
                 TextButton(onClick = onDismissDelete) { Text("やめる") }
             },
+        )
+    }
+
+    // 📎 の「貼る予定を選ぶ」一覧（Step 53-F。Claude が書いた）。開く・閉じるは頭脳の箱を見るだけ（消す確認と同じ）
+    if (uiState.isPickerOpen) {
+        AttachmentPickerSheet(
+            isLoading = uiState.isPickerLoading,
+            candidates = uiState.pickerCandidates,
+            onPick = onPickAttachment,
+            onDismiss = onClosePicker,
         )
     }
 
@@ -126,10 +160,13 @@ private fun ChatRoomContent(
         bottomBar = {
             InputBar(
                 input = uiState.input,
+                attachment = uiState.pendingAttachment,
                 isSending = uiState.isSending,
                 errorMessage = uiState.errorMessage,
                 onInputChange = onInputChange,
                 onSend = onSend,
+                onClearAttachment = onClearAttachment,
+                onOpenPicker = onOpenPicker,
             )
         },
     ) { innerPadding ->
@@ -160,7 +197,12 @@ private fun ChatRoomContent(
                         val isMine = message.senderUid == uiState.myUid
                         // TODO(50-D-2) 長押しされたら：誰の：呼び鈴 onMessageLongPress を ／ 何をする：この発言（message）を添えて鳴らす
                         //   値を添えるので { } で包む（§1-(78) の②。49-E-6 の onClick = { onRoomClick(calendar.id) } と同じ形）
-                        MessageBubble(message = message, isMine = isMine, onLongPress = { onMessageLongPress(message) })
+                        MessageBubble(
+                            message = message,
+                            isMine = isMine,
+                            onLongPress = { onMessageLongPress(message) },
+                            onAttachmentClick = onAttachmentClick,   // Step 53-D：型が同じ (String) -> Unit なのでそのまま手渡す（§1-(78) の①）
+                        )
                     }
                 }
             }
@@ -172,9 +214,15 @@ private fun ChatRoomContent(
  * 発言 1 つ。自分の発言は右・色付き、他の人の発言は左・灰色で、上に名前を出す（LINE と同じ並べ方）。
  *
  * @param onLongPress 吹き出しが長押しされたら鳴らす呼び鈴（Step 50）。自分の発言にだけ付ける
+ * @param onAttachmentClick 貼った予定のカードが押されたら、予定の id を添えて鳴らす呼び鈴（Step 53-D）
  */
 @Composable
-private fun MessageBubble(message: ChatMessage, isMine: Boolean, onLongPress: () -> Unit) {
+private fun MessageBubble(
+    message: ChatMessage,
+    isMine: Boolean,
+    onLongPress: () -> Unit,
+    onAttachmentClick: (String) -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         // TODO(49-D-8) 横の寄せ方：自分の発言なら右（Arrangement.End）、そうでなければ左（Arrangement.Start）
@@ -208,7 +256,24 @@ private fun MessageBubble(message: ChatMessage, isMine: Boolean, onLongPress: ()
                         else Modifier
                     ),
             ) {
-                Text(message.text, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                // Step 53-D：吹き出しの中を「予定のカード」と「一言」の縦 2 段にする（どちらも無いことがある）
+                Column {
+                    // 予定を貼っていればカード（スマートキャストのため、一度 val に受けてから if。Step 18-D の description と同じ）
+                    val attachment = message.attachment
+                    if (attachment != null) {
+                        AttachmentCard(
+                            attachment = attachment,
+                            // TODO(53-D-1) 押されたら：誰の：呼び鈴 onAttachmentClick を ／ 何をする：この写しの予定の id（attachment.itemId）を添えて鳴らす
+                            //   値を添えるので { } で包む（§1-(78) の②。すぐ上の onLongPress = { onMessageLongPress(message) } と同じ形）
+                            onClick = {onAttachmentClick(attachment.itemId)},
+                        )
+                    }
+                    // 一言。予定だけ貼って一言を添えなかった発言は本文が空なので、空の行を出さない
+                    // TODO(53-D-2) 出す条件：この発言の本文（message.text）が「空白だけではない」か（49-D の［送信］の enabled の input.isNotBlank() と同じ係）
+                    if (message.text != "") {
+                        Text(message.text, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                    }
+                }
             }
             Text(
                 message.createdAt.atZone(ZoneId.systemDefault()).format(TIME_FORMATTER),
@@ -220,15 +285,62 @@ private fun MessageBubble(message: ChatMessage, isMine: Boolean, onLongPress: ()
 }
 
 /**
+ * 吹き出しの中の、貼った予定のカード（Step 53-D）。
+ * 上に小さく「予定」「タスク」、その下に題名、日時。押すとその予定の詳細画面（行き先は NavHost）。
+ * 中身は貼った時点の写し（ChatAttachment）なので、予定を読みに行かずに描ける。
+ */
+@Composable
+private fun AttachmentCard(attachment: ChatAttachment, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,   // 押せる版の Card（Step 18-A と同じ）
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.padding(8.dp),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            // TODO(53-D-3) ラベルの文字：この写しがタスクなら（attachment.isTask）"📋 タスク"、そうでなければ "📅 予定"
+            //   if を「答えを返す式」として使う（§5-(68)。すぐ上の MessageBubble の if (isMine) A else B と同じ形）
+            Text(
+                if(attachment.isTask) "📝タスク" else "🗓️予定",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(attachment.title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                attachment.toCardWhenText(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * カードの日時の文字（Step 53-D。Claude が書いた）。
+ * タスクは「期限 8/16(日) 23:59」、終日の予定は「8/14(金) 終日」、それ以外の予定は「8/14(金) 14:00」。
+ * 写しには開始の時刻しか無いので、予定の終わりの時刻は出さない（詳細画面で見られる）。
+ */
+private fun ChatAttachment.toCardWhenText(): String {
+    val dateTime = at.atZone(ZoneId.systemDefault())   // 端末の時計の日時にする（§4-(89)）
+    return when {
+        isTask -> "期限 ${dateTime.format(CARD_DATE_TIME_FORMATTER)}"
+        allDay -> "${dateTime.format(CARD_DATE_FORMATTER)} 終日"
+        else -> dateTime.format(CARD_DATE_TIME_FORMATTER)
+    }
+}
+
+/**
  * 画面の下の入力欄と［送信］ボタン。キーボードが出たらその上に乗る。
  */
 @Composable
 private fun InputBar(
     input: String,
+    attachment: ChatAttachment?,
     isSending: Boolean,
     errorMessage: String?,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
+    onClearAttachment: () -> Unit,
+    onOpenPicker: () -> Unit,
 ) {
     Surface(tonalElevation = 3.dp) {
         Column(
@@ -238,6 +350,10 @@ private fun InputBar(
                 .imePadding()
                 .padding(8.dp),
         ) {
+            // Step 53-E：次の発言に貼る予定の札（Claude が書いた）。貼っていなければ出さない
+            if (attachment != null) {
+                PendingAttachmentChip(attachment = attachment, onClear = onClearAttachment)
+            }
             if (errorMessage != null) {
                 Text(
                     errorMessage,
@@ -246,6 +362,8 @@ private fun InputBar(
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // Step 53-F：予定を貼る（Claude が書いた）。送っている途中は押せない
+                TextButton(onClick = onOpenPicker, enabled = !isSending) { Text("📎") }
                 OutlinedTextField(
                     // TODO(49-D-9) 今の値と、変化の返し先（MemberListScreen の招待のメール欄と同じ形）
                     value = input,
@@ -259,10 +377,117 @@ private fun InputBar(
                     // TODO(49-D-10) 押されたら：呼び鈴 onSend を（渡すだけなので () は付けない。Step 35-E の ⚠️）
                     onClick = onSend,
                     // 送っている途中・空白だけのときは押せない
-                    enabled = !isSending && input.isNotBlank(),
+                    // TODO(53-E-7) 予定を貼っていれば、一言が空でも押せるようにする
+                    //   押せるのは「送っている途中でない」かつ「一言が空白だけではない または 貼る予定がある（attachment != null）」とき
+                    //   今の input.isNotBlank() の部分を ( ) で包んで、|| で「貼る予定がある」を足す（( ) が無いと && が先に計算されて意味が変わる。§4-(81)）
+                    enabled = !isSending && (input.isNotBlank() || attachment != null),
                     modifier = Modifier.padding(start = 8.dp),
                 ) { Text("送信") }
             }
+        }
+    }
+}
+
+/**
+ * 入力欄の上の「次の発言に貼る予定」の札（Step 53-E。Claude が書いた）。
+ * 吹き出しのカード（[AttachmentCard]）と同じ写しを、1 行に縮めて出す。✕ で外す。
+ */
+@Composable
+private fun PendingAttachmentChip(attachment: ChatAttachment, onClear: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "${if (attachment.isTask) "📝" else "🗓️"} ${attachment.title}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(attachment.toCardWhenText(), style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton(onClick = onClear) { Text("✕") }
+        }
+    }
+}
+
+/**
+ * 📎 の「貼る予定を選ぶ」一覧（Step 53-F。Claude が書いた）。画面の下からせり上がる小窓（grammar §3-(159)）。
+ *
+ * @param onPick 1 つ選ばれたら、その写しを添えて鳴らす呼び鈴
+ * @param onDismiss 小窓の外・下へのスワイプ・端末の「戻る」で閉じられたら鳴らす呼び鈴
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AttachmentPickerSheet(
+    isLoading: Boolean,
+    candidates: List<AttachCandidate>,
+    onPick: (ChatAttachment) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Text("貼る予定を選ぶ", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "今日から 60 日・近い順",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            when {
+                isLoading -> Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) { CircularProgressIndicator() }
+
+                candidates.isEmpty() -> Text(
+                    "貼れる予定がありません",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 24.dp),
+                )
+
+                else -> LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                ) {
+                    items(candidates, key = { candidate -> candidate.attachment.itemId }) { candidate ->
+                        PickerRow(
+                            candidate = candidate,
+                            // TODO(53-F-9) 押されたら：誰の：呼び鈴 onPick を ／ 何をする：この行の写し（candidate.attachment）を添えて鳴らす
+                            //   53-D-1 の onClick = { onAttachmentClick(attachment.itemId) } と同じ形（添えるものだけ違う）
+                            onClick = { onPick(candidate.attachment) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 📎 の一覧の 1 行（Claude が書いた）。吹き出しのカードと同じ並び＋どのカレンダーか */
+@Composable
+private fun PickerRow(candidate: AttachCandidate, onClick: () -> Unit) {
+    val attachment = candidate.attachment
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                "${if (attachment.isTask) "📝 タスク" else "🗓️ 予定"} ・ ${candidate.calendarName}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(attachment.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(attachment.toCardWhenText(), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -285,6 +510,23 @@ private val PREVIEW_MESSAGES = listOf(
         "ありがとうございます。資料はカレンダーの予定に貼っておきますね",
         Instant.parse("2026-11-24T06:02:00Z")
     ),
+    // Step 53-D：予定を貼った発言（一言あり）と、タスクだけ貼った発言（一言なし）
+    ChatMessage(
+        "4",
+        "other",
+        "test@example.com",
+        "この会議です",
+        Instant.parse("2026-11-24T06:03:00Z"),
+        attachment = ChatAttachment("e1", "c1", "定例会議", false, Instant.parse("2026-11-25T05:00:00Z"), false),
+    ),
+    ChatMessage(
+        "5",
+        "me",
+        "tester",
+        "",
+        Instant.parse("2026-11-24T06:04:00Z"),
+        attachment = ChatAttachment("t1", "c1", "資料を印刷", true, Instant.parse("2026-11-25T14:59:00Z"), false),
+    ),
 )
 
 @Preview(showBackground = true)
@@ -301,10 +543,15 @@ private fun ChatRoomPreview() {
             ),
             onInputChange = {},
             onSend = {},
+            onClearAttachment = {},
+            onOpenPicker = {},
+            onClosePicker = {},
+            onPickAttachment = {},
             onMessageLongPress = {},
             onDismissDelete = {},
             onConfirmDelete = {},
             onNavigateBack = {},
+            onAttachmentClick = {},
         )
     }
 }
@@ -317,10 +564,15 @@ private fun ChatRoomEmptyPreview() {
             uiState = ChatRoomUiState(title = "school", isLoading = false),
             onInputChange = {},
             onSend = {},
+            onClearAttachment = {},
+            onOpenPicker = {},
+            onClosePicker = {},
+            onPickAttachment = {},
             onMessageLongPress = {},
             onDismissDelete = {},
             onConfirmDelete = {},
             onNavigateBack = {},
+            onAttachmentClick = {},
         )
     }
 }
@@ -339,10 +591,60 @@ private fun ChatRoomDeletePreview() {
             ),
             onInputChange = {},
             onSend = {},
+            onClearAttachment = {},
+            onOpenPicker = {},
+            onClosePicker = {},
+            onPickAttachment = {},
             onMessageLongPress = {},
             onDismissDelete = {},
             onConfirmDelete = {},
             onNavigateBack = {},
+            onAttachmentClick = {},
         )
+    }
+}
+
+@Preview(showBackground = true, name = "予定を貼って送る前")
+@Composable
+private fun ChatRoomAttachingPreview() {
+    KotonowaTheme {
+        ChatRoomContent(
+            uiState = ChatRoomUiState(
+                title = "school",
+                messages = PREVIEW_MESSAGES,
+                myUid = "me",
+                isLoading = false,
+                pendingAttachment = ChatAttachment("e1", "c1", "定例会議", false, Instant.parse("2026-11-25T05:00:00Z"), false),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onClearAttachment = {},
+            onOpenPicker = {},
+            onClosePicker = {},
+            onPickAttachment = {},
+            onMessageLongPress = {},
+            onDismissDelete = {},
+            onConfirmDelete = {},
+            onNavigateBack = {},
+            onAttachmentClick = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "📎 の一覧（中身）")
+@Composable
+private fun AttachmentPickerRowsPreview() {
+    // ModalBottomSheet は Preview で開かないので、中の行だけ並べて見る
+    KotonowaTheme {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PickerRow(
+                AttachCandidate(ChatAttachment("e1", "c1", "定例会議", false, Instant.parse("2026-11-25T05:00:00Z"), false), "school"),
+                onClick = {},
+            )
+            PickerRow(
+                AttachCandidate(ChatAttachment("t1", "me", "資料を印刷", true, Instant.parse("2026-11-25T14:59:00Z"), false), "マイカレンダー"),
+                onClick = {},
+            )
+        }
     }
 }

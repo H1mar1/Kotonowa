@@ -1,22 +1,24 @@
 package com.example.kotonowa.data.repository
 
+import com.example.kotonowa.domain.model.ChatAttachment
 import com.example.kotonowa.domain.model.ChatMessage
 import com.example.kotonowa.domain.model.ChatRoomId
 import com.example.kotonowa.domain.model.DirectChat
 import com.example.kotonowa.domain.model.GroupChat
 import com.example.kotonowa.domain.repository.ChatRepository
-import com.google.android.play.core.integrity.g
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.Timestamp
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import java.time.Instant
+import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -27,6 +29,19 @@ private const val FIELD_SENDER_UID = "senderUid"
 private const val FIELD_SENDER_NAME = "senderName"
 private const val FIELD_TEXT = "text"
 private const val FIELD_CREATED_AT = "createdAt"
+
+/**
+ * 貼った予定の写し（Step 53）。発言の書類の中に「項目の中の表」として 1 つ入れる：
+ * attachment: { itemId: "…", calendarId: "…", title: "…", isTask: false, at: 時刻, allDay: false }
+ * 表にまとめると、ルールで「attachment があるか」を 1 つの名札で確かめられ、無い発言は今までと同じ形のまま。
+ */
+private const val FIELD_ATTACHMENT = "attachment"
+private const val FIELD_ATT_ITEM_ID = "itemId"
+private const val FIELD_ATT_CALENDAR_ID = "calendarId"
+private const val FIELD_ATT_TITLE = "title"
+private const val FIELD_ATT_IS_TASK = "isTask"
+private const val FIELD_ATT_AT = "at"
+private const val FIELD_ATT_ALL_DAY = "allDay"
 
 /** DM の部屋の書類（directChats/{chatId}）の名札（Step 51-C）。memberUids は CalendarRepositoryImpl の FIELD_MEMBER_UIDS を借りる */
 private const val FIELD_MEMBER_NAMES = "memberNames"
@@ -93,7 +108,12 @@ class ChatRepositoryImpl @Inject constructor(
         awaitClose { registration.remove() }
     }
 
-    override suspend fun sendMessage(roomId: ChatRoomId, text: String): Result<Unit> = try {
+    // Step 53：約束に合わせて attachment を受け取る（既定値は約束の側にあるので、ここには書かない）
+    override suspend fun sendMessage(
+        roomId: ChatRoomId,
+        text: String,
+        attachment: ChatAttachment?
+    ): Result<Unit> = try {
         // 今ログインしている自分。いなければ送れない（ルールにも断られる）ので失敗にする
         val me = firebaseAuth.currentUser
             ?: throw IllegalStateException("ログインしていないので送れません")
@@ -111,8 +131,15 @@ class ChatRepositoryImpl @Inject constructor(
             FIELD_CREATED_AT to FieldValue.serverTimestamp(),
         )
 
+        // Step 53：予定を貼ったときだけ、写しの表を 1 項目足す（貼っていない発言は今までと同じ 4 項目のまま）
+        // TODO(53-B-2) 答え（if の値。§5-(68)）：attachment〔箱〕があれば、data に「FIELD_ATTACHMENT to 写しの表」を 1 組足した新しい Map、無ければ data のまま
+        //   「1 組足した Map」は Step 44-A の toMap() + (FIELD_UPDATED_BY to myUid) と同じ +（grammar §4-(140)）。写しの表は下の toMap〔係〕で作る
+        //   if (attachment != null) の中では attachment は「必ずある」扱い（スマートキャスト）なので、attachment.toMap() と . で呼べる
+        val fullData =
+            if (attachment != null) data + (FIELD_ATTACHMENT to attachment.toMap()) else data
+
         // 住所は Firestore に決めてもらう（add）。発言は同じ住所に書き直すことが無いので、自分で id を作らなくてよい（grammar §4-(147)）
-        messagesOf(roomId).add(data).await()
+        messagesOf(roomId).add(fullData).await()
         Result.success(Unit)
     } catch (e: Exception) {
         Result.failure(e)
@@ -276,7 +303,52 @@ private fun DocumentSnapshot.toChatMessage(): ChatMessage = ChatMessage(
         ?.toDate()
         ?.toInstant()
         ?: Instant.now(),
+    // Step 53：貼った予定の写し。項目が無い（ふつうの発言）か、表の中身が壊れていれば null（下の toChatAttachment）
+    //   表として読めなければ（as? が null）、?.let の中は動かずに null のまま（grammar §4-(84)・§4-(141)）
+    attachment = (get(FIELD_ATTACHMENT) as? Map<*, *>)?.let { map -> map.toChatAttachment() },
 )
+
+/**
+ * 貼った予定の写し → 保存用の表（Step 53）。ChatAttachment の拡張関数なので、中では itemId などを名前だけで書ける（§4-㊲。Calendar.toMap と同じ）。
+ * 時刻は Instant のままでは保存できないので Date に変える（ScheduleRepositoryImpl の toMap と同じ。Firestore が Timestamp にしてくれる）。
+ */
+private fun ChatAttachment.toMap(): Map<String, Any> = mapOf(
+    // TODO(53-B-1) 残りの 5 組を「名札 to 値」で（名札はファイルの上の FIELD_ATT_〇〇、値はこの写しの同じ名前の〔箱〕）
+    //   すぐ下の時刻の 1 組だけは Claude が書いた（Date.from で変換が要るため）。ほかの 5 つはそのまま値を置けばよい
+    FIELD_ATT_ITEM_ID to itemId,
+    FIELD_ATT_CALENDAR_ID to calendarId,
+    FIELD_ATT_TITLE to title,
+    FIELD_ATT_IS_TASK to isTask,
+    FIELD_ATT_ALL_DAY to allDay,
+    FIELD_ATT_AT to Date.from(at),
+)
+
+/**
+ * 表（Firestore から届いた「中身の分からない Map」）→ 貼った予定の写し（Step 53）。
+ * 1 つでも読めない項目があれば、写しごと無かったことにする（null）。発言そのものは捨てずに、カードだけ出さない。
+ * 表を読む書き方は DM の部屋の memberNames と同じ（表[名札] as? 型。grammar §4-(151)(156)）。
+ */
+private fun Map<*, *>.toChatAttachment(): ChatAttachment? {
+    // 中身が文字か、はい／いいえか分からないので、as? で「その〔型〕として扱ってみる」。違えば ?: return null で写しごと諦める
+    val itemId = this[FIELD_ATT_ITEM_ID] as? String ?: return null
+    // TODO(53-B-3) 残りの 5 つを、すぐ上の 1 行と同じ形で取り出す（〔型〕は ChatAttachment の同じ名前の項目と同じ）
+    //   ただし時刻は、表の中では Timestamp（Firestore の時刻の〔型〕）で届く。as? Timestamp で受けて、?.toDate()?.toInstant() で Instant にする
+    //   （上の createdAt の 3 行と同じ変換。getTimestamp は書類の係なので、表では使えない）
+    val calendarId = this[FIELD_ATT_CALENDAR_ID] as? String ?: return null
+    val title = this[FIELD_ATT_TITLE] as? String ?: return null
+    val isTask = this[FIELD_ATT_IS_TASK] as? Boolean ?: return null
+    val at = (this[FIELD_ATT_AT] as? Timestamp)?.toDate()?.toInstant() ?: return null
+    val allDay = this[FIELD_ATT_ALL_DAY] as? Boolean ?: return null
+
+    return ChatAttachment(
+        itemId = itemId,
+        calendarId = calendarId,
+        title = title,
+        isTask = isTask,
+        at = at,
+        allDay = allDay,
+    )
+}
 
 /**
  * DM の部屋の書類 1 件を [DirectChat] に組み立てる（Step 51-C）。

@@ -91,8 +91,11 @@ class ScheduleDetailViewModel @Inject constructor(
                 throw e   // 意図して取り止めた合図（grammar §2-(91)）。Exception より上に置く
             }
             catch (e: Exception) {
+                // Step 53-D：見張りが失敗するのは、ほぼ「ルールに断られた（そのカレンダーのメンバーではない）」とき。
+                // チャットに貼られたマイカレンダーの予定を相手が開いたときがこれ（要件定義書 §3.6）。
+                // オフラインでは見張りは失敗せず、端末の中のキャッシュを返す（CLAUDE.md の「Firestore が繋がっていなくてもエラーにならない」）
                 _uiState.update {
-                    it.copy(isLoading = false, errorMessage = "読み込めません")
+                    it.copy(isLoading = false, errorMessage = "この予定は見られません（カレンダーのメンバーだけが見られます）")
                 }
             }
         }
