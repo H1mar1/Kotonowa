@@ -3358,6 +3358,29 @@ val candidates = sources.flatMap { (calendarId, calendarName) ->
 
 `{ (calendarId, calendarName) -> }` は、組（`id to 名前`）を 2 つの名前に分けて受け取る書き方（§4-(155) の `{ (key, value) -> }` と同じ）。
 
+### (162) 設定の紙を `{ }` で組み立てる `firestoreSettings { … }`（2026-12-08、Step 54 で追記）
+
+```kotlin
+val settings = firestoreSettings {
+    setLocalCacheSettings(
+        memoryCacheSettings {
+            setGcSettings(memoryEagerGcSettings { })
+        }
+    )
+}
+```
+
+| 部分 | 読み方 | 意味 |
+|---|---|---|
+| `firestoreSettings { }` | 〔係〕 | 「Firestore の設定の紙」を作る。`{ }` の中で項目を書き込み、閉じたところで紙ができあがる |
+| `setLocalCacheSettings(…)` | 〔係〕 | 写し（キャッシュ）をどこに置くか |
+| `memoryCacheSettings { }` | 〔係〕 | 「メモリに置く」という紙（ほかに `persistentCacheSettings { }` ＝ 端末のファイルに置く、がある） |
+| `setGcSettings(memoryEagerGcSettings { })` | 〔係〕 | いらなくなった写しの捨て方。Eager（イーガー）＝「待たずにすぐ」。見張りが外れた書類の写しはすぐ捨てる |
+
+- `係 { }` の形は、`{ }` の中で「作りかけの紙」に書き込む書き方（**ビルダー**＝組み立て係）。`mapOf(a to b)` のように 1 行に並べるより、入れ子の設定を読みやすく書ける
+- `{ }` の中に何も書かない `memoryEagerGcSettings { }` は「既定のままで作る」という意味
+- できた紙は `窓口.firestoreSettings = 紙` で窓口に渡す。⚠️ 窓口を**初めて使う前**にしか渡せない（あとから渡すと落ちる）。だから Hilt が窓口を初めて作る `FirebaseModule` で渡す
+
 ## §5 判定（条件分岐）
 
 ### ㉑ `if (条件) { }` — 条件が成り立つときだけ実行
