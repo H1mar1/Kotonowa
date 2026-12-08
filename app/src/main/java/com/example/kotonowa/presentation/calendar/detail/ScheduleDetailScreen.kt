@@ -4,10 +4,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,6 +24,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.kotonowa.domain.model.ChatRoomId
 import com.example.kotonowa.domain.model.ScheduleItem
 import com.example.kotonowa.ui.theme.KotonowaTheme
 import java.time.Instant
@@ -33,12 +39,14 @@ import java.time.format.DateTimeFormatter
  *
  * @param onNavigateBack 「戻る」を押したときに鳴らす呼び鈴
  * @param onDeleted 削除が終わったときに鳴らす呼び鈴。一覧へ戻るのに使う
+ * @param onPasteToRoom ［トークに貼る］で貼る先が選ばれたら、そのトークと予定の id を添えて鳴らす呼び鈴（Step 53-G。行き先は NavHost が決める）
  */
 @Composable
 fun ScheduleDetailScreen(
     onNavigateBack: () -> Unit,
     onDeleted: () -> Unit,
     onEditClick:(String) -> Unit,
+    onPasteToRoom: (ChatRoomId, String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ScheduleDetailViewModel = hiltViewModel(),
 ) {
@@ -54,6 +62,15 @@ fun ScheduleDetailScreen(
         onDeleteClick = viewModel::delete,
         onNavigateBack = onNavigateBack,
         onEditClick = onEditClick,
+        // Step 53-G（Claude が書いた）
+        onPasteClick = viewModel::openPasteDialog,
+        onDismissPaste = viewModel::closePasteDialog,
+        // 貼る先が選ばれたら、小窓を閉じてから、そのトークとこの予定の id を添えて呼び鈴を鳴らす（閉じずに行くと、戻ったとき開いたまま。33-H と同じ）
+        onPasteTargetClick = { roomId ->
+            viewModel.closePasteDialog()
+            val item = uiState.item
+            if (item != null) onPasteToRoom(roomId, item.id)
+        },
         modifier = modifier,
     )
 }
@@ -68,9 +85,22 @@ private fun ScheduleDetailContent(
     onDeleteClick: () -> Unit,
     onEditClick: (String) -> Unit,
     onNavigateBack: () -> Unit,
+    onPasteClick: () -> Unit,
+    onDismissPaste: () -> Unit,
+    onPasteTargetClick: (ChatRoomId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val item = uiState.item
+
+    // Step 53-G：「どのトークに貼りますか？」の小窓（Claude が書いた）。開く・閉じるは頭脳の箱を見るだけ（消す確認と同じ）
+    if (uiState.isPasteDialogOpen) {
+        PasteTargetDialog(
+            isLoading = uiState.isPasteLoading,
+            targets = uiState.pasteTargets,
+            onTargetClick = onPasteTargetClick,
+            onDismiss = onDismissPaste,
+        )
+    }
 
     // 上から順に試し、最初に当てはまった 1 つだけが描かれる（§5-(64)）。
     // 「まだ読み込み中」→「読めなかった」→「読めた」の順。
@@ -85,7 +115,10 @@ private fun ScheduleDetailContent(
 
         item == null -> {
             Column(
-                modifier = Modifier.fillMaxSize(),
+                // 53-H：文字が画面の端にくっつかないよう、読めたとき（下の else）と同じ 16dp の余白を付けた
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
             ) {
                 Text(
                     text = uiState.errorMessage ?: "見つかりませんでした"
@@ -153,12 +186,59 @@ private fun ScheduleDetailContent(
                     }
                 }
 
+                // Step 53-G：［トークに貼る］は読める人なら誰にでも出す（閲覧者もトークでは話せる。要件定義書 §3.6）
+                OutlinedButton(onClick = onPasteClick, enabled = !uiState.isDeleting) {
+                    Text("トークに貼る")
+                }
+
                 TextButton(onClick = onNavigateBack, enabled = !uiState.isDeleting) {
                     Text("戻る")
                 }
             }
         }
     }
+}
+
+/**
+ * 「どのトークに貼りますか？」（Step 53-G。Claude が書いた）。トーク一覧と同じ並び（新しい順）。
+ * 貼ってもルールに断られないトークだけが来る（頭脳の openPasteDialog が絞る）。
+ */
+@Composable
+private fun PasteTargetDialog(
+    isLoading: Boolean,
+    targets: List<PasteTarget>,
+    onTargetClick: (ChatRoomId) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("どのトークに貼りますか？") },
+        text = {
+            when {
+                isLoading -> CircularProgressIndicator()
+                targets.isEmpty() -> Text("貼れるトークがありません")
+                else -> LazyColumn {
+                    items(targets, key = { target -> target.roomId.toString() }) { target ->
+                        TextButton(
+                            // TODO(53-G-8) 押されたら：誰の：呼び鈴 onTargetClick を ／ 何をする：この行のトーク（target.roomId）を添えて鳴らす
+                            //   53-F-9 の onClick = { onPick(candidate.attachment) } と同じ形
+                            onClick = { onTargetClick(target.roomId) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            // グループは 👥、DM は 👤（トーク一覧の丸と同じ見分け）
+                            val mark = when (target.roomId) {
+                                is ChatRoomId.Group -> "👥"
+                                is ChatRoomId.Direct -> "👤"
+                            }
+                            Text("$mark ${target.title}", modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("やめる") } },
+    )
 }
 
 // --- 日時を「読める文字」にする型紙 ---
@@ -203,6 +283,9 @@ private fun ScheduleDetailContentEventPreview() {
             onDeleteClick = {},
             onNavigateBack = {},
             onEditClick = {},
+            onPasteClick = {},
+            onDismissPaste = {},
+            onPasteTargetClick = {},
         )
     }
 }
@@ -216,6 +299,33 @@ private fun ScheduleDetailContentTaskPreview() {
             onDeleteClick = {},
             onNavigateBack = {},
             onEditClick = {},
+            onPasteClick = {},
+            onDismissPaste = {},
+            onPasteTargetClick = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "トークに貼る（貼る先を選ぶ）")
+@Composable
+private fun ScheduleDetailPastePreview() {
+    KotonowaTheme {
+        ScheduleDetailContent(
+            uiState = ScheduleDetailUiState(
+                item = PREVIEW_EVENT,
+                isLoading = false,
+                isPasteDialogOpen = true,
+                pasteTargets = listOf(
+                    PasteTarget(ChatRoomId.Group("c1"), "school", null),
+                    PasteTarget(ChatRoomId.Direct("u1_u2"), "tester@example.com", null),
+                ),
+            ),
+            onDeleteClick = {},
+            onNavigateBack = {},
+            onEditClick = {},
+            onPasteClick = {},
+            onDismissPaste = {},
+            onPasteTargetClick = {},
         )
     }
 }

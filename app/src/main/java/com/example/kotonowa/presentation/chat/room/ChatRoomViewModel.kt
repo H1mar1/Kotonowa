@@ -73,6 +73,9 @@ class ChatRoomViewModel @Inject constructor(
         }
     }
 
+    // Step 53-G：詳細画面の［トークに貼る］から開かれたときだけ、貼る予定の id が入っている（住所の ?attach=…。無ければ null）
+    private val attachItemId: String? = savedStateHandle["attachItemId"]
+
     // 自分の uid は最初に 1 回入れておく（画面が「自分の発言か」を判定するため）
     private val _uiState =
         MutableStateFlow(ChatRoomUiState(myUid = myUid))
@@ -81,6 +84,23 @@ class ChatRoomViewModel @Inject constructor(
     init {
         loadTitle()
         observeMessages()
+        // TODO(53-G-4) 貼る予定の id があれば（null でなければ）、その予定を読んで札に置く（下の loadAttachment を、その id で呼ぶ）
+        //   Step 19-C の編集画面と同じ形：if (itemId != null) load(itemId)（if の中では ? が外れた String として渡せる）
+        if (attachItemId != null) loadAttachment(attachItemId)
+    }
+
+    /**
+     * 詳細画面の［トークに貼る］から来たとき、その予定を 1 回読んで、写しを札に置く（Step 53-G）。
+     * 1 回きりで読む（getItem。編集画面の load と同じ側）。読めなければ札を出さないだけ（話すのには困らない）
+     */
+    private fun loadAttachment(itemId: String) {
+        viewModelScope.launch {
+            // TODO(53-G-5) 誰の：予定の窓口〔箱〕scheduleRepository の ／ 何をする：この予定（itemId）を 1 回読む〔係〕getItem
+            //   読めたら（.onSuccess { item -> … }）、写しにして（item.toChatAttachment()。53-F-6）札に置く（setAttachment〔係〕。53-E）
+            //   形は loadTitle の calendarRepository.getCalendar(…).onSuccess { calendar -> … } と同じ。{ } の中は setAttachment(…) の 1 行
+            scheduleRepository.getItem(itemId)
+                .onSuccess { item -> setAttachment(item.toChatAttachment()) }
+        }
     }
 
     /**

@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -266,6 +267,9 @@ private fun MessageBubble(
                             // TODO(53-D-1) 押されたら：誰の：呼び鈴 onAttachmentClick を ／ 何をする：この写しの予定の id（attachment.itemId）を添えて鳴らす
                             //   値を添えるので { } で包む（§1-(78) の②。すぐ上の onLongPress = { onMessageLongPress(message) } と同じ形）
                             onClick = {onAttachmentClick(attachment.itemId)},
+                            // 53-H：カードの上でも長押しで「消しますか？」を出す（自分の発言だけ。Claude が足した）。
+                            //   カードは自分で押されたことを受け取るので、吹き出しの長押しまで届かず、一言の無い発言を消せなかった
+                            onLongPress = if (isMine) onLongPress else null,
                         )
                     }
                     // 一言。予定だけ貼って一言を添えなかった発言は本文が空なので、空の行を出さない
@@ -290,11 +294,15 @@ private fun MessageBubble(
  * 中身は貼った時点の写し（ChatAttachment）なので、予定を読みに行かずに描ける。
  */
 @Composable
-private fun AttachmentCard(attachment: ChatAttachment, onClick: () -> Unit) {
+private fun AttachmentCard(attachment: ChatAttachment, onClick: () -> Unit, onLongPress: (() -> Unit)?) {
+    // 押す（詳細へ）と長押し（消す確認）の両方を受け取るため、押せる版の Card ではなく combinedClickable を付ける（grammar §3-(149)。53-H で Claude が変えた）。
+    // onLongPress が null（他の人の発言）なら長押しには何もしない
     Card(
-        onClick = onClick,   // 押せる版の Card（Step 18-A と同じ）
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = Modifier.padding(8.dp),
+        modifier = Modifier
+            .padding(8.dp)
+            .clip(CardDefaults.shape)   // 押したときの波紋をカードの角丸の形に収める
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress),
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             // TODO(53-D-3) ラベルの文字：この写しがタスクなら（attachment.isTask）"📋 タスク"、そうでなければ "📅 予定"

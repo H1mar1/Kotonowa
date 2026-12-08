@@ -82,18 +82,26 @@ object Routes {
 
     // Step 49-F: トーク画面の住所。どのカレンダーのトークかを id で受け取る（CALENDAR_MEMBERS / calendarMembers と同じ形）
     //   { } の中の名前は、ChatRoomViewModel が savedStateHandle["calendarId"] で受け取る名前と同じ綴りにする
-    const val CHAT_ROOM = "chat_room/{calendarId}"
+    //   Step 53-G：後ろに「?attach={attachItemId}」を足した。? から後ろは**付けても付けなくてもよい**おまけの欄（grammar §3-(161)）。
+    //   詳細画面の［トークに貼る］から来たときだけ、貼る予定の id が入る。今までの "chat_room/abc" もそのまま着地できる
+    const val CHAT_ROOM = "chat_room/{calendarId}?attach={attachItemId}"
 
     // TODO(49-F-3) 誰の：この関数の ／ 何をする：受け取った id を住所の文字に差し込む（calendarMembers と同じ形。§6-㉖）
-    fun chatRoom(calendarId: String) = "chat_room/$calendarId"
+    //   Step 53-G：貼る予定の id（attachItemId）も受け取れるようにした（Claude が書いた）。省略すると null で、今までと同じ住所
+    fun chatRoom(calendarId: String, attachItemId: String? = null) =
+        if (attachItemId == null) "chat_room/$calendarId" else "chat_room/$calendarId?attach=$attachItemId"
 
     // Step 51-F: DM のトーク画面の住所。どの DM の部屋かを id で受け取る（CHAT_ROOM と同じ形）
     //   { } の中の名前は、ChatRoomViewModel が savedStateHandle["chatId"] で受け取る名前と同じ綴りにする
     // TODO(51-F-1) 名前は DM_ROOM、中身の文字は "dm_room/{chatId}"（すぐ上の CHAT_ROOM と同じ形）
-    const val DM_ROOM = "dm_room/{chatId}"
+    // TODO(53-G-1) Step 53-G：すぐ上の CHAT_ROOM と同じく、後ろに「?attach={attachItemId}」を足す（{ } の中の名前は同じ attachItemId）
+    const val DM_ROOM = "dm_room/{chatId}?attach={attachItemId}"
 
     // TODO(51-F-2) 受け取った chatId を住所の文字に差し込む（すぐ上の chatRoom と同じ形。名前は dmRoom）
-    fun dmRoom(chatId: String) = "dm_room/$chatId"
+    // TODO(53-G-2) すぐ上の chatRoom と同じ形で、貼る予定の id も受け取れるようにする
+    //   引数を 2 つ（chatId と attachItemId: String? = null）にし、= の右を chatRoom と同じ if の式に（"chat_room/" → "dm_room/"、calendarId → chatId）
+    fun dmRoom(chatId: String, attachItemId: String? = null) =
+        if (attachItemId == null) "dm_room/$chatId" else "dm_room/$chatId?attach=$attachItemId"
 }
 
 /**
@@ -267,6 +275,12 @@ fun KotonowaNavHost(
             arguments = listOf(
                 // TODO(49-F-6) 穴の名前と、中身が文字であること（34-D-7 と同じ形。名前は CHAT_ROOM の { } の中と同じ綴り）
                 navArgument("calendarId") { type = NavType.StringType },
+                // Step 53-G：おまけの欄。付いていないこともあるので「無しでもよい（nullable）」・既定は null（Claude が書いた。grammar §3-(161)）
+                navArgument("attachItemId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
             ),
         ) {
             ChatRoomScreen(
@@ -283,6 +297,12 @@ fun KotonowaNavHost(
             arguments = listOf(
                 // TODO(51-F-3) 穴の名前と、中身が文字であること（すぐ上の CHAT_ROOM の navArgument と同じ形。名前は DM_ROOM の { } の中と同じ綴り）
                 navArgument("chatId") { type = NavType.StringType },
+                // TODO(53-G-3) すぐ上の CHAT_ROOM と同じ「おまけの欄」の宣言を、ここにも足す（名前は同じ attachItemId。5 行まるごと同じ）
+                navArgument("attachItemId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
             ),
         ) {
             ChatRoomScreen(
@@ -335,6 +355,15 @@ fun KotonowaNavHost(
                 onNavigateBack = { navController.popBackStack() },
                 onDeleted = { navController.popBackStack() },
                 onEditClick = { editId -> navController.navigate(Routes.scheduleEditItem(editId)) },
+                // Step 53-G：貼る先のトークが選ばれたら、貼る予定の id を持ってそのトークを開く。
+                //   トーク一覧の行き先（51-H-C）と同じく、札の種類で住所を分ける when（Claude が骨組みを書いた）
+                onPasteToRoom = { roomId, itemId ->
+                    when (roomId) {
+                        is ChatRoomId.Group -> navController.navigate(Routes.chatRoom(roomId.calendarId, itemId))
+                        // TODO(53-G-9) DM の枝。すぐ上の Group の枝と同じ形（chatRoom → 53-G-2 で作った dmRoom、calendarId → chatId）
+                        is ChatRoomId.Direct -> navController.navigate(Routes.dmRoom(roomId.chatId, itemId))
+                    }
+                },
             )
         }
 

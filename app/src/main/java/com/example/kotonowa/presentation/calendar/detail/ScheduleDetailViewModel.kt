@@ -3,19 +3,24 @@ package com.example.kotonowa.presentation.calendar.detail
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.kotonowa.domain.model.ChatRoomId
 import com.example.kotonowa.domain.model.MemberRole
 import com.example.kotonowa.domain.repository.AuthRepository
 import com.example.kotonowa.domain.repository.CalendarRepository
+import com.example.kotonowa.domain.repository.ChatRepository
 import com.example.kotonowa.domain.repository.ReminderScheduler
 import com.example.kotonowa.domain.repository.ScheduleRepository
+import com.google.android.play.core.integrity.g
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Instant
 import javax.inject.Inject
 
 /**
@@ -34,6 +39,7 @@ class ScheduleDetailViewModel @Inject constructor(
     private val reminderScheduler: ReminderScheduler,
     private val authRepository: AuthRepository,         // 自分の uid を知る窓口（Step 38）
     private val calendarRepository: CalendarRepository, // 名簿（members）を見る窓口（Step 38）
+    private val chatRepository: ChatRepository,         // 貼る先のトークを並べる窓口（Step 53-G。Claude が足した）
     savedStateHandle: SavedStateHandle, // NavHost が渡してくる「宛名付きメモ」
 ) : ViewModel() {
 
@@ -94,8 +100,11 @@ class ScheduleDetailViewModel @Inject constructor(
                 // Step 53-D：見張りが失敗するのは、ほぼ「ルールに断られた（そのカレンダーのメンバーではない）」とき。
                 // チャットに貼られたマイカレンダーの予定を相手が開いたときがこれ（要件定義書 §3.6）。
                 // オフラインでは見張りは失敗せず、端末の中のキャッシュを返す（CLAUDE.md の「Firestore が繋がっていなくてもエラーにならない」）
+                // ⚠️ item も null に戻す（53-H で分かった）。同じ端末で前に別のアカウントがこの予定を読んでいると、
+                //   見張りは先に端末の中の写し（キャッシュ）を流してから、ルールに断られて失敗する。
+                //   item を残すと「見られません」の上に題名・日時・メモがそのまま出てしまう
                 _uiState.update {
-                    it.copy(isLoading = false, errorMessage = "この予定は見られません（カレンダーのメンバーだけが見られます）")
+                    it.copy(item = null, isLoading = false, errorMessage = "この予定は見られません（カレンダーのメンバーだけが見られます）")
                 }
             }
         }
@@ -139,6 +148,63 @@ class ScheduleDetailViewModel @Inject constructor(
                 // 名簿を読めない（外された等）。canEdit は「いいえ」のまま
             }
         }
+    }
+
+    /**
+     * ［トークに貼る］が押された（Step 53-G）。貼る先のトークを 1 回だけ読んで、小窓に並べる。
+     *
+     * 並べるのは、貼ってもルール（53-C）に断られないトークだけ（要件定義書 §3.6）。
+     *  マイカレンダーの予定 … どのトークにも貼れる（全部出す）
+     *  共有カレンダーの予定 … グループはそのカレンダーのトークだけ／DM は相手もそのカレンダーのメンバーのものだけ
+     * 📎 の一覧（53-F の openPicker）の逆向き：あちらは「トーク → 予定」、こちらは「予定 → トーク」。
+     */
+    fun openPasteDialog() {
+        val myUid = uid ?: return
+        val item = _uiState.value.item ?: return
+        _uiState.update { it.copy(isPasteDialogOpen = true, isPasteLoading = true, pasteTargets = emptyList()) }
+
+        viewModelScope.launch {
+            try {
+                val groups = chatRepository.observeMyGroupChats(myUid).first()
+                val directs = chatRepository.observeMyDirectChats(myUid).first()
+
+                // マイカレンダーの予定か（id ＝ uid。observeRole の 38-C-3 と同じ見分け方）
+                val isMyCalendar = item.calendarId == myUid
+
+                // TODO(53-G-6) グループ：マイカレンダーの予定なら全部、そうでなければ「このトークのカレンダーが、予定の置き場所と同じ」ものだけ
+                //   誰の：このグループ〔箱〕group の ／ id が、予定の calendarId（item.calendarId）と同じか。左の isMyCalendar || はそのまま
+                //   53-F-3 の calendar.id == roomId.calendarId と同じ形（左右が入れ替わっただけ）
+                val okGroups = groups.filter { group -> isMyCalendar || group.id == item.calendarId }
+
+                // 予定のカレンダーのメンバーの uid（マイカレンダーなら読まなくてよいので空）。読めなければ空（DM は出ない）
+                val memberUids: Set<String> =
+                    if (isMyCalendar) emptySet()
+                    else runCatching { calendarRepository.observeMembers(item.calendarId).first() }
+                        .getOrDefault(emptyList())
+                        .map { member -> member.uid }
+                        .toSet()
+
+                // TODO(53-G-7) DM：マイカレンダーの予定なら全部、そうでなければ「相手（chat.otherUid）が、メンバーの uid の集まり（memberUids）に入っている」ものだけ
+                //   「〜の中にあるか」は in（左が 1 つ・右が集まり。grammar §4-(93)。45-B で左右を逆にしたところ）
+                val okDirects = directs.filter { chat -> isMyCalendar || chat.otherUid in memberUids }
+
+                // トーク一覧と同じく、最後の発言の新しい順（話していないトークは下。51-H の並べ方と同じ）
+                val targets = (okGroups.map { group -> PasteTarget(ChatRoomId.Group(group.id), group.name, group.lastMessageAt) } +
+                        okDirects.map { chat -> PasteTarget(ChatRoomId.Direct(chat.id), chat.otherName, chat.lastMessageAt) })
+                    .sortedByDescending { target -> target.lastMessageAt ?: Instant.EPOCH }
+
+                _uiState.update { it.copy(isPasteLoading = false, pasteTargets = targets) }
+            } catch (e: CancellationException) {
+                throw e   // 取り止めの合図は失敗ではない（grammar §2-(91)）
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isPasteLoading = false, isPasteDialogOpen = false, errorMessage = "トークを読み込めませんでした") }
+            }
+        }
+    }
+
+    /** 小窓の外・［やめる］が押された／貼る先が選ばれた（Step 53-G。Claude が書いた） */
+    fun closePasteDialog() {
+        _uiState.update { it.copy(isPasteDialogOpen = false) }
     }
 
     /** itemId の 1 件を削除する。成功したら isDeleted を立てる（画面がそれを見て戻る）。 */

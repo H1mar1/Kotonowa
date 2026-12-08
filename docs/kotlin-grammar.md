@@ -1667,6 +1667,31 @@ if (uiState.isPickerOpen) {
 - 実験中の部品なので `@OptIn(ExperimentalMaterial3Api::class)` が要る（§3-(90)）
 - ⚠️ Preview では開かないので、中の行だけを別の Preview で並べて見る
 
+### (161) 住所の「付けても付けなくてもよい欄」 `"chat_room/{calendarId}?attach={attachItemId}"`（2026-12-08、Step 53-G で追記）
+
+```kotlin
+const val CHAT_ROOM = "chat_room/{calendarId}?attach={attachItemId}"
+
+fun chatRoom(calendarId: String, attachItemId: String? = null) =
+    if (attachItemId == null) "chat_room/$calendarId" else "chat_room/$calendarId?attach=$attachItemId"
+
+navArgument("attachItemId") {
+    type = NavType.StringType
+    nullable = true      // 無くてもよい
+    defaultValue = null  // 無いときは null
+}
+```
+
+| 部分 | 意味 |
+|---|---|
+| `/{calendarId}` | **必ず要る**欄（§3-(124)）。無いと着地できない |
+| `?attach={attachItemId}` | `?` から後ろは**おまけの欄**。付けても付けなくても同じ画面に着地する。`attach` は住所に書く札、`{attachItemId}` は頭脳が受け取る名前 |
+| `nullable = true` / `defaultValue = null` | おまけの欄の宣言。これが無いと「おまけ」にならず、付いていない住所で落ちる |
+
+- 今までの `navigate(Routes.chatRoom(id))` は、引数の既定値（`= null`）のおかげで 1 文字も変えずに動く
+- 頭脳は `savedStateHandle["attachItemId"]` で受け取る。付いていなければ `null`（§4-(87) の「無いのはバグではない」側。`checkNotNull` は使わない）
+- ⚠️ `{ }` の中の名前は、`navArgument("…")` と `savedStateHandle["…"]` の 3 か所で同じ綴りにする（49-F で踏んだところ）
+
 ## §4 その他
 
 ### ⑮ `?:` — エルビス演算子
