@@ -1065,11 +1065,15 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 | 55-F | タスクの完了：写しのチェックで元を切り替える（元で書き込める人だけ押せる） | ✅ 12-13（55-F-3・5 の直しは Claude。共通の係 `toggleTaskCompleted`（`presentation/calendar/TaskCompletion.kt`）・書き込めるカレンダー `findWritableCalendars`・その読み込みは Claude。adb 確認：school の写しのタスクにチェック → マイカレンダーの元も完了・写しも完了、元を消すと school の写しも消える（関数）） |
 | 55-G | 実機確認 | ✅ 12-13（Claude が adb で操作、ユーザーがログインを担当） |
 
+- 💡 **閲覧者の写しの確認（2026-12-14）。** test が school2 で `+tester` を閲覧者にし、school2 にタスク「V56」を作成 → `+tester` が自分のマイカレンダーへ入れる →
+  ホームとタスク一覧で写しのチェック欄が `enabled="false"`（灰色）、押しても変わらない。元（school2）も灰色・「閲覧のみ」。確認後にユーザーがコンソールで元を削除し、関数が写しも消した。
+  `+tester` は今も school2 の閲覧者。途中でログインが `Connection reset` で 1 回失敗したが、押し直して通った（通信の一時的な問題）。
+  ⚠️ 音声入力の部品の名前が `com.google.android.tts/…VoiceInputMethodService` に変わっていた（入力欄に覆いかぶさり［保存］が押せなかった）。adb で入力する前は `ime list -s` に出るものを全部止める
 - 55-D で踏んだところ：55-D-2 の答えを、元からあった `state.copy(checkedLinkIds = ` の中に貼って `copy` が 2 重・`)` 不足、`checked = target.calendarId in checkedLinkIds`（画面では状態の箱の中身なので `uiState.` が要る）
 - 💡 55-D で見つけた、もともとある不具合（55-E で直した）：編集画面の `load()` がリマインダーを入力欄に戻さない（保存すると消える）、`save()` がタスクをいつも `isCompleted = false` で作り直す（完了したタスクを編集すると未完了に戻り、つながった予定では関数が写しにも書き写す）
 - 55-E で踏んだところ：`if (uiState.isOriginalCreator)` だけにした（「写しではない」が抜け、**ビルドが通るのに**ふつうの予定から［編集］が消える。`isOriginalCreator` は写しを開いたときだけ調べる箱）
 - 55-F で踏んだところ：`if(row.copy(canEdit = …) in row)`（`if` 式の条件の場所に「はい」の答えを入れ、`else` も無い。条件 `row.task.linkedFrom != null`・A `row.copy(…)`・B `row` に分ける）
-- **55-G（2026-12-13）。** ① test が school にタスク「G55Task」を作り、マイカレンダーへ 5 分前のリマインダーつきで入れる（写しの詳細に「5分前」）。② `+tester` が自分のマイカレンダーへも入れる → 写しには［編集］が無く［このカレンダーから外す］が出る。③ `+tester` が写しにチェック → school の元も完了。④ test が元の題名を「G55Task_renamed」に → test・`+tester` の写しも変わり、完了も外れない。⑤ `+tester`（school の編集者）が元を削除 → `+tester` と test の両方のマイカレンダーから写しが消えた（関数）。`PERMISSION_DENIED` は `+tester` のログアウトの瞬間の 5 件だけ（Step 28 の 💡 と同じ）。閲覧者で写しのチェックが灰色になる場合は未確認（`+tester` が編集者のため）。エミュレータは test でログイン中。**これで Step 55 は完了。**
+- **55-G（2026-12-13）。** ① test が school にタスク「G55Task」を作り、マイカレンダーへ 5 分前のリマインダーつきで入れる（写しの詳細に「5分前」）。② `+tester` が自分のマイカレンダーへも入れる → 写しには［編集］が無く［このカレンダーから外す］が出る。③ `+tester` が写しにチェック → school の元も完了。④ test が元の題名を「G55Task_renamed」に → test・`+tester` の写しも変わり、完了も外れない。⑤ `+tester`（school の編集者）が元を削除 → `+tester` と test の両方のマイカレンダーから写しが消えた（関数）。`PERMISSION_DENIED` は `+tester` のログアウトの瞬間の 5 件だけ（Step 28 の 💡 と同じ）。閲覧者で写しのチェックが灰色になる場合は 2026-12-14 に確認（下の 💡）。エミュレータは test でログイン中。**これで Step 55 は完了。**
 ### Step 56：つながった予定の既知の制限を直す（ブランチ `fix/linked-events-limits`、2026-12-13〜）
 
 **設計（2026-12-13 にユーザーが選択）。** Step 55 の既知の制限 4 つをすべて直す。
