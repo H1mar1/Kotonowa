@@ -72,6 +72,11 @@ dependencies {
     implementation("com.google.firebase:firebase-messaging")
     // サーバーの関数をアプリから呼ぶ（Step 46：招待を送る sendInvite）
     implementation("com.google.firebase:firebase-functions")
+    // 写真を置く倉庫（Step 58：プロフィール・グループのアイコン）。版は上の BoM が決める
+    implementation("com.google.firebase:firebase-storage")
+    // インターネット上の画像（Storage の写真の URL）を画面に出す部品（Step 58）。本体と、ネットから取ってくる係
+    implementation("io.coil-kt.coil3:coil-compose:3.3.0")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

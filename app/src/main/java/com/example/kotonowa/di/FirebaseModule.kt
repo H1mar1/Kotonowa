@@ -7,6 +7,7 @@ import com.google.firebase.firestore.memoryCacheSettings
 import com.google.firebase.firestore.memoryEagerGcSettings
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.messaging.FirebaseMessaging
+import com.google.firebase.storage.FirebaseStorage
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -68,4 +69,12 @@ object FirebaseModule {
     @Provides
     @Singleton
     fun provideFirebaseFunctions(): FirebaseFunctions = FirebaseFunctions.getInstance("asia-northeast1")
+
+    /**
+     * Step 58：写真を置く倉庫（Firebase Storage）の窓口。
+     * どの倉庫（バケット）を使うかは google-services.json の storage_bucket（kotonowa-3b2fb.firebasestorage.app）で決まる
+     */
+    @Provides
+    @Singleton
+    fun provideFirebaseStorage(): FirebaseStorage = FirebaseStorage.getInstance()
 }
