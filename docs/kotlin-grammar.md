@@ -742,6 +742,26 @@ val myCalendars = calendarRepository.observeMyCalendars(uid).first()
 - 管が失敗で閉じられると（ルールに断られたなど）、`first()` はその失敗を投げる。`runCatching { … .first() }` で包むと、1 つ失敗してもほかを続けられる
 - 💡 窓口に「1 回だけ読む」係を新しく足さなくても、見張る係 ＋ `first()` で代わりになる
 
+### (166) 終わるまでその場で待つ `runBlocking { }`（2026-12-13、Step 56-D で追記）
+
+```kotlin
+override fun onMessageReceived(message: RemoteMessage) {
+    …
+    runBlocking { refreshReminder(reminderItemId, deleted) }   // 中の suspend が全部終わってから次の行へ
+    return
+}
+```
+
+| 書き方 | 意味 | 呼んだ場所は |
+|---|---|---|
+| `scope.launch { … }` | 「裏でやっておいて」と頼んで、**すぐ次の行へ進む** | 待たない |
+| `runBlocking { … }` | `{ }` の中（`suspend` も呼べる）が**終わるまで、その場で待つ** | 待つ |
+
+**ふだんは使わない。** 画面の作業場（メインスレッド）で待つと、その間アプリが固まる。
+**Step 56-D で使う理由。** `onMessageReceived` は Firebase が**裏の作業場**で呼ぶので、待っても画面は固まらない。
+逆に `scope.launch` にすると、`onMessageReceived` から戻った直後に Firebase が係を片付け（`onDestroy` → `scope.cancel()`）、
+予約の付け直しが途中で止められることがある。だから「終わってから戻る」にする。
+
 ## §3 Compose 特有
 
 ### ⑪ `remember` 系 — 作り直しを防ぐ
@@ -3698,6 +3718,30 @@ try {
 
 ---
 
+### (164) 自分専用のエラーの種類を作る `class 〇〇Exception(…) : Exception(…)` ／ 種類で見分ける `e is 〇〇Exception`（2026-12-13、Step 56-B で追記）
+
+```kotlin
+class ScheduleNotFoundException(itemId: String) : Exception("予定が見つかりません(id=$itemId)")
+
+throw ScheduleNotFoundException(itemId)              // 作って投げる
+
+val error = result.exceptionOrNull()                 // Result の中のエラー（成功なら null）
+if (error is ScheduleNotFoundException) { … }        // 「消された」のときだけ
+```
+
+| 書き方 | 読み方 | 意味 |
+|---|---|---|
+| `class A(x: String) : Exception("…")` | A は Exception の一種 | `:` の右が親（§7）。親に「何が起きたか」の一言を渡す |
+| `(itemId: String)` | `val` が無い | 作るときに受け取るだけで、箱として持ち続けない（§7-(88)）。一言に使えば十分 |
+| `throw A(…)` | A を作って投げる | `IllegalStateException(…)` と同じ形。`throw` の右は「作ったエラー」 |
+| `result.exceptionOrNull()` | 封筒の中のエラー、無ければ null | `getOrNull()` の逆側 |
+| `e is A` | e は A の一種か | `Boolean`。`when` の `is ScheduleItem.Task ->` と同じ見分け方 |
+
+**なぜ専用の種類を作るのか。** `IllegalStateException` は「どこかがおかしい」全般に使う汎用の種類で、
+受け取った側は「消されたのか、ほかの理由か」を見分けられない。名前の付いた種類にすると、`is` で**理由ごとに扱いを変えられる**
+（Step 56：消された → 鳴らさない／電波が無い → 予約時の題名で鳴らす）。
+`AuthException`（ログインの失敗）も同じ考え方で作ってある。
+
 ## §7 クラスの種類
 
 ### ㉗ `data class` — データを入れる箱
@@ -4442,6 +4486,25 @@ var chatToOpen by rememberSaveable { mutableStateOf(id) }
 画面を回すたびに同じトークへ飛んでしまう。
 
 ---
+
+### (165) WorkManager の予約が残っているか調べる `getWorkInfosForUniqueWorkFlow(名前)` ／ `state.isFinished`（2026-12-13、Step 56-B で追記）
+
+```kotlin
+val infos = WorkManager.getInstance(context)
+    .getWorkInfosForUniqueWorkFlow(workName(itemId))   // その名前の予約の様子の一覧を流す管
+    .first()                                           // 見張らず 1 回だけもらう（§2-(158)）
+return infos.any { info -> !info.state.isFinished }    // まだ終わっていない予約が 1 つでもあるか
+```
+
+| 部品 | 意味 |
+|---|---|
+| `getWorkInfosForUniqueWorkFlow(名前)` | `enqueueUniqueWork`（§8-(106)）で付けた名前の予約の様子（`WorkInfo`）の一覧を流す管。同じ名前の予約が無ければ空の一覧 |
+| `info.state` | 予約の今の状態。`ENQUEUED`（待っている）・`RUNNING`（動いている）・`SUCCEEDED`・`FAILED`・`CANCELLED` など |
+| `state.isFinished` | 終わった状態（成功・失敗・取り消し）なら `true`。`!` を付けると「まだ待っている／動いている」 |
+
+**Step 56 で使う理由。** 関数からの「付け直して」の合図は、予定を作った人・書いた人の**全端末**に届く。
+その予定の予約を持っていない端末まで予約を作ると、鳴るはずのない端末で鳴ってしまうので、
+「この端末に予約が残っているときだけ」付け直す。
 
 ## 追記のしかた（Claude 向け）
 

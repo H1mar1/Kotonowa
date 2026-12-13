@@ -9,8 +9,11 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.kotonowa.MainActivity
 import com.example.kotonowa.data.local.CHANNEL_ID_PUSH
+import com.example.kotonowa.domain.model.ScheduleNotFoundException
 import com.example.kotonowa.domain.repository.AuthRepository
 import com.example.kotonowa.domain.repository.PushTokenRepository
+import com.example.kotonowa.domain.repository.ReminderScheduler
+import com.example.kotonowa.domain.repository.ScheduleRepository
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
@@ -19,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 
 /**
@@ -41,6 +45,14 @@ const val KEY_PUSH_DM_CHAT_ID = "dmChatId"
 const val EXTRA_DM_CHAT_ID = "com.example.kotonowa.DM_CHAT_ID"
 
 /**
+ * Step 56：関数 refreshReminders が送る「この予定のリマインダーを確かめ直して」の見えない合図の名札
+ * （Functions の KEY_PUSH_REMINDER_ITEM_ID / KEY_PUSH_REMINDER_DELETED と同じ綴り）。
+ * 見出しが無いので、この合図は通知として画面に出さない
+ */
+const val KEY_PUSH_REMINDER_ITEM_ID = "reminderItemId"
+const val KEY_PUSH_REMINDER_DELETED = "reminderDeleted"
+
+/**
  * プッシュ通知を受け取る係（Step 42。grammar §8-(136)）。
  *
  * Firebase から呼ばれる入口は 2 つ。
@@ -58,6 +70,15 @@ class KotonowaMessagingService : FirebaseMessagingService() {
 
     @Inject
     lateinit var pushTokenRepository: PushTokenRepository
+
+    // TODO(56-D-1) Step 56：予定の窓口〔型〕ScheduleRepository を Hilt から配ってもらう（箱の名前は scheduleRepository）
+    //   お手本：すぐ上の 2 行（@Inject と lateinit var 〔箱〕: 〔型〕）
+    @Inject
+    lateinit var  scheduleRepository: ScheduleRepository
+
+    // TODO(56-D-2) 同じ形で、予約係〔型〕ReminderScheduler（箱の名前は reminderScheduler）
+    @Inject
+    lateinit var reminderScheduler:ReminderScheduler
 
     // この係専用の「裏で走らせる場所」。ViewModel ではないので viewModelScope が無く、自分で作る。
     // 係が片付けられるとき（onDestroy）に止める（grammar §8-(138)）
@@ -87,6 +108,20 @@ class KotonowaMessagingService : FirebaseMessagingService() {
      * どちらから来ても出せるよう、data を先に見て、無ければ notification を見る。
      */
     override fun onMessageReceived(message: RemoteMessage) {
+        // Step 56：リマインダーの見えない合図なら、予約を確かめ直して終わる（通知は出さない）
+        // TODO(56-D-3) 届いた中身の表〔箱〕message.data から、名札 KEY_PUSH_REMINDER_ITEM_ID の値を取り出す（無ければ null のまま）
+        //   お手本：下の chatCalendarId の行（名札だけ違う）
+        val reminderItemId = message.data[KEY_PUSH_REMINDER_ITEM_ID]
+        if (reminderItemId != null) {
+            // TODO(56-D-4) 名札 KEY_PUSH_REMINDER_DELETED の値が文字 "true" と等しいか（Boolean にする）
+            //   関数は "true" / "false" の文字で送ってくる（data に載せられるのは文字だけ）
+            val deleted = message.data[KEY_PUSH_REMINDER_DELETED] == "true"
+            // 終わるまで待ってから戻る（grammar §2-(166)。この入口は裏の作業場で呼ばれるので、待っても画面は固まらない）
+            // scope.launch にしないのは、戻った直後に係が片付けられ（onDestroy）、途中で止められることがあるため
+            runBlocking { refreshReminder(reminderItemId, deleted) }
+            return
+        }
+
         // 本文：data の body → 無ければ notification の body → それも無ければ空文字
         //   message.data は Map（grammar §4-㉟）。[名札] で取り出すと、無いときは null
         val body = message.data[KEY_PUSH_BODY] ?: message.notification?.body ?: ""
@@ -162,6 +197,32 @@ class KotonowaMessagingService : FirebaseMessagingService() {
 
         NotificationManagerCompat.from(this)
             .notify(notificationId, notification)
+    }
+
+    /**
+     * Step 56：この端末にその予定のリマインダーの予約があれば、今の予定に合わせて付け直す・取り消す。
+     * 予約が無ければ何もしない（合図は作った人・書いた人の全端末に届くので、予約していない端末で予約を増やさないため）。
+     *
+     * @param deleted 予定が消されたなら true（読み直さずに取り消す）
+     */
+    private suspend fun refreshReminder(itemId: String, deleted: Boolean) {
+        // TODO(56-D-5) この端末に予約が無ければ（〔係〕isScheduled が「いいえ」なら）何もせず終わる
+        //   誰の：予約係〔箱〕reminderScheduler の ／ 何をする：isScheduled(itemId)。「ない」は ! （56-B-8 と同じ）
+        if (!reminderScheduler.isScheduled(itemId)) return
+
+        if (deleted) {
+            // TODO(56-D-6) 誰の：予約係〔箱〕reminderScheduler の ／ 何をする：〔係〕cancel で itemId の予約を取り消す
+            reminderScheduler.cancel(itemId)
+            return
+        }
+
+        // 予定を読み直して付け直す。schedule はリマインダーなし・時刻が過ぎた場合は取り消してくれる（Step 26）
+        scheduleRepository.getItem(itemId)
+            // TODO(56-D-7) 読めたら：誰の：〔箱〕reminderScheduler の ／ 何をする：〔係〕schedule で item を予約し直す
+            .onSuccess { item -> reminderScheduler.schedule(item) }
+            // TODO(56-D-8) 読めなかった理由が「消された」（〔型〕ScheduleNotFoundException）なら、予約を取り消す
+            //   形：if (〔箱〕e is 〔型〕) 〔取り消す 1 行。56-D-6 と同じ〕。電波が無いだけなら何もしない（56-C が鳴る直前に確かめる）
+            .onFailure { e -> if (e is ScheduleNotFoundException) reminderScheduler.cancel(itemId) }
     }
 
     override fun onDestroy() {

@@ -27,4 +27,10 @@ interface ReminderScheduler {
      */
     // ★2 どの予定の予約かを指す値。id は文字列（ScheduleItem.kt:17）
     fun cancel(itemId: String)
+
+    /**
+     * Step 56：この端末に、その予定のリマインダーの予約が（まだ鳴らずに）残っているか。
+     * 関数から「付け直して」の合図が来たとき、予約していない端末が勝手に予約を増やさないために確かめる。
+     */
+    suspend fun isScheduled(itemId: String): Boolean
 }

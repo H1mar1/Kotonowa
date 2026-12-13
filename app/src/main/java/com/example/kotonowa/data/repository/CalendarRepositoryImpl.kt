@@ -59,7 +59,7 @@ class CalendarRepositoryImpl @Inject constructor(
             // Step 46：作っているのはオーナー本人（今ログインしている人）なので、自分の名前とメールを写す
             // TODO(46-E-3) 誰の：認証の受付（firebaseAuth）の・今の人（currentUser）の ／ 何か：表示名（displayName）と、メール（email）を小文字にしたもの
             //   今の人がいないことがあるので ?.（44-A-1 と同じ）。メールも無いことがあるので、小文字にするときも ?.（Step 28 の保存と同じ）
-            displayName = firebaseAuth.currentUser?.displayName,
+            displayName = firebaseAuth.currentUser?.displayName?.ifBlank { null },
             email = firebaseAuth.currentUser?.email?.lowercase(),
         )
 

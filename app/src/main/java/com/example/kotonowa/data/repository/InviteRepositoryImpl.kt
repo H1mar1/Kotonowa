@@ -160,7 +160,7 @@ class InviteRepositoryImpl @Inject constructor(
             invitedBy = invite.invitedBy,
             // Step 46：承認しているのは招待された本人（今ログインしている人）なので、自分の名前とメールを写す（46-E-3 と同じ 2 行）
             // TODO(46-E-4) 46-E-3 と同じ。こちらのクラスにも firebaseAuth を足してある
-            displayName = firebaseAuth.currentUser?.displayName,
+            displayName = firebaseAuth.currentUser?.displayName?.ifBlank { null },
             email = firebaseAuth.currentUser?.email?.lowercase(),
         )
 

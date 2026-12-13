@@ -1070,6 +1070,33 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 - 55-E で踏んだところ：`if (uiState.isOriginalCreator)` だけにした（「写しではない」が抜け、**ビルドが通るのに**ふつうの予定から［編集］が消える。`isOriginalCreator` は写しを開いたときだけ調べる箱）
 - 55-F で踏んだところ：`if(row.copy(canEdit = …) in row)`（`if` 式の条件の場所に「はい」の答えを入れ、`else` も無い。条件 `row.task.linkedFrom != null`・A `row.copy(…)`・B `row` に分ける）
 - **55-G（2026-12-13）。** ① test が school にタスク「G55Task」を作り、マイカレンダーへ 5 分前のリマインダーつきで入れる（写しの詳細に「5分前」）。② `+tester` が自分のマイカレンダーへも入れる → 写しには［編集］が無く［このカレンダーから外す］が出る。③ `+tester` が写しにチェック → school の元も完了。④ test が元の題名を「G55Task_renamed」に → test・`+tester` の写しも変わり、完了も外れない。⑤ `+tester`（school の編集者）が元を削除 → `+tester` と test の両方のマイカレンダーから写しが消えた（関数）。`PERMISSION_DENIED` は `+tester` のログアウトの瞬間の 5 件だけ（Step 28 の 💡 と同じ）。閲覧者で写しのチェックが灰色になる場合は未確認（`+tester` が編集者のため）。エミュレータは test でログイン中。**これで Step 55 は完了。**
+### Step 56：つながった予定の既知の制限を直す（ブランチ `fix/linked-events-limits`、2026-12-13〜）
+
+**設計（2026-12-13 にユーザーが選択）。** Step 55 の既知の制限 4 つをすべて直す。
+① 写しのリマインダーの付け直し・② 消えた写しの予約 → **鳴る直前に確かめる＋関数が端末へ知らせる**の両方。③ 外された人の写し → **つながりを切る**。④ 二重の通知 → **元のメンバーを飛ばす**。
+
+| | 内容 | 状態 |
+|---|---|---|
+| 56-A | Functions：`syncLinkedCopies` で読めなくなった人の写しのつながりを切る・`notifyScheduleChange` で元のメンバーを飛ばす（中身が変わらない書き込みは通知しない）・`refreshReminders`（新規。見えない合図）・送る部分を `deliver` に切り出し（Claude）＋公開 | ✅ 12-13 |
+| 56-B | `ScheduleNotFoundException`・`ScheduleItem.reminderAt()`・`ReminderScheduler.isScheduled`・予約に `KEY_ITEM_ID` | ✅ 12-13（56-B-2・8 の直しは Claude） |
+| 56-C | `ReminderWorker`：鳴る直前に読み直す（消えた・見られない → 鳴らさない／後ろへずれた → 予約し直す／題名を新しく） | ✅ 12-13（56-C-6 の直しは Claude） |
+| 56-D | `KotonowaMessagingService`：合図 `reminderItemId` / `reminderDeleted` で予約を付け直す・取り消す（`runBlocking`。grammar §2-(166)） | ✅ 12-13（56-D-5・8 の直しは Claude） |
+| 56-E | 実機確認 | ✅ 12-14（Claude が adb で操作、ユーザーがログイン・コンソールの書き換えを担当） |
+
+- 56-B で踏んだところ：`ScheduleNotFoundException("予定が見つかりません(id=$itemId)")`（id の欄に文を渡した。文が二重になる。**ビルドが通る**）、`infos.any { info -> info.state.isFinished }`（`!` 抜けで「終わった予約があるか」。**ビルドが通る**）
+- 56-C で踏んだところ：`soon.isAfter(notifyAt)`（左右が逆。ふつうに鳴るべきときに予約し直しへ進み、過去の時刻なので取り消され**一度も鳴らなくなる**。**ビルドが通る**）。`a.isAfter(b)` は「a は b より後か」
+- 56-D で踏んだところ：`if (reminderScheduler.isScheduled(itemId)) return`（`!` 抜け。予約がある端末は直らず、無い端末に予約が増える。**ビルドが通る**）、`if (e is …) }`／`return Result.success`（`Result` を返さない係で、取り消しの 1 行が要る）
+- ⚠️ **56-E で見つけて直した、もともとの不具合（Step 46 から。直しは Claude）。** メールで登録した人の `FirebaseUser.displayName` が `null` ではなく `""` を返し、名簿の行の `isOwnNameAndEmail()`（`null` か通行証の名前だけ許す）に断られて**カレンダーの新規作成が `PERMISSION_DENIED`** になっていた。
+  名刺の `displayName` は `null` だった（前に書かれたまま）ので、一時的にログを足して送っている中身を見て確定。`CalendarRepositoryImpl`（作成）と `InviteRepositoryImpl`（承認）で `?.displayName?.ifBlank { null }` にした。46-G は招待と承認しか試しておらず、新規作成を通していなかった
+- **56-E（2026-12-13〜14）。** ①② test で school にタスク「R56」（期限 12/14 23:59）→ マイカレンダーへ「30分前」で入れる → `dumpsys jobscheduler` で予約が 12/14 23:29 →
+  ユーザーがコンソールで元の `dueAt` を 23:00 へ（前にずらす）→ 端末の予約が 22:30 に付け直された（`Scheduling work … Job ID 2`）→ 元を削除 → 予約が取り消された（`Processor cancelling`）。
+  ④ test が school2 を作り `+tester` を招待・承認、school の「L56」を school2 と `+tester` のマイカレンダーへ → ユーザーがコンソールで元の題名を L56b に → `+tester` には school の通知 1 通だけ（school2 からは来ない）。
+  ③ test が `+tester` を school から外す → 元を L56c に → `+tester` のマイカレンダーの写しは L56b のまま `linkedFrom` / `linkedCalendarId` が消えた、school2 の写しは L56c に書き写された。
+  片付け：L56c・L56b は削除、`+tester` を school に招待し直して承認（編集者）。school2（test がオーナー・`+tester` が編集者）は残してある。`PERMISSION_DENIED` はログアウトの瞬間の分だけ。エミュレータは `+tester` でログイン中。**これで Step 56 は完了。**
+- 💡 コンソールで日時を書き換えるときは、どの項目か（`dueAt` / `sortAt` / `updatedAt`）を確かめる。56-E で最初 `sortAt` と `updatedAt` だけが変わり、`dueAt` が元のままだった（関数は設計どおり合図を送らなかった）
+- 💡 adb で書類の id を探すとき：WorkManager の予約の名前（`reminder_<id>`）が `run-as com.example.kotonowa cat no_backup/androidx.work.workdb-wal | strings -n 3` で見える
+- 💡 Step 56 より前に予約したリマインダー（G55Task の写し）は予定の id を持たないので、元が消えていても鳴った（想定どおり）
+
 ### Step 54：ログアウトしたあと、端末に Firestore の写しを残さない（ブランチ `fix/firestore-memory-cache`、2026-12-08〜）
 
 **理由。** 53-H で、同じ端末で前にログインしていた人の予定・トークの写し（キャッシュ）が、**端末のファイルに残り続ける**ことが分かった

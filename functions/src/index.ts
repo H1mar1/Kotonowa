@@ -10,6 +10,7 @@
  * Step 50：チャットに新しい発言があったら通知（タップでそのトーク画面を開けるよう、カレンダーの id も載せる）
  * Step 51：DM の新着通知／グループ・DM の部屋に「最後の発言」を書く（トーク一覧の並び順と一言に使う）
  * Step 55：つながった予定（ほかのカレンダーに入れた写し）に、元の変更・削除を書き写す
+ * Step 56：つながった予定の既知の制限を直す（外された人の写しはつながりを切る・二重の通知を減らす・リマインダーの付け直しを端末へ知らせる）
  */
 import { initializeApp } from "firebase-admin/app";
 import { DocumentReference, DocumentSnapshot, FieldValue, getFirestore } from "firebase-admin/firestore";
@@ -45,6 +46,14 @@ const KEY_PUSH_CHAT_CALENDAR_ID = "chatCalendarId";
  * グループの chatCalendarId と名札を分けておくと、Android 側は「どちらの名札が入っているか」で開く画面を選べる
  */
 const KEY_PUSH_DM_CHAT_ID = "dmChatId";
+
+/**
+ * Step 56：「この予定のリマインダーを確かめ直して」という見えない合図の名札。
+ * Android の KotonowaMessagingService の KEY_PUSH_REMINDER_ITEM_ID / KEY_PUSH_REMINDER_DELETED と同じ綴りにする。
+ * 見出し（title）を載せないので、古いアプリに届いても通知は出ない（見出しが無ければ何もしない作りのため）
+ */
+const KEY_PUSH_REMINDER_ITEM_ID = "reminderItemId";
+const KEY_PUSH_REMINDER_DELETED = "reminderDeleted";
 
 /**
  * Step 51：部屋の書類（calendars/{id} か directChats/{id}）に「最後の発言」を書き直す。
@@ -128,6 +137,21 @@ async function sendToUser(
     }
   }
 
+  await deliver(uid, userSnap, {
+    [KEY_PUSH_TITLE]: title,
+    [KEY_PUSH_BODY]: body,
+    // ... は「中身を広げてここに並べる」（extraData が空なら何も足されない）
+    ...extraData,
+  });
+}
+
+/**
+ * 名刺に登録されている全端末へ、data を送る（Step 56 で sendToUser から切り出した）。
+ * 通知の見出し・本文も、リマインダーの見えない合図も、ここを通る。
+ */
+async function deliver(uid: string, userSnap: DocumentSnapshot, data: Record<string, string>): Promise<void> {
+  const userRef = userSnap.ref;
+
   // 名刺の fcmTokens を読む。無い・配列でない場合は空として扱う
   const tokens: string[] = userSnap.get("fcmTokens") ?? [];
   if (tokens.length === 0) {
@@ -138,12 +162,7 @@ async function sendToUser(
   // 全端末へまとめて送る。data だけで送る（アプリが裏にいても KotonowaMessagingService を通るように。grammar §8-(136)）
   const response = await getMessaging().sendEachForMulticast({
     tokens,
-    data: {
-      [KEY_PUSH_TITLE]: title,
-      [KEY_PUSH_BODY]: body,
-      // ... は「中身を広げてここに並べる」（extraData が空なら何も足されない）
-      ...extraData,
-    },
+    data,
     // high にすると、端末が省電力で眠っていてもすぐ届く
     android: { priority: "high" },
   });
@@ -250,6 +269,9 @@ export const notifyScheduleChange = onDocumentWritten("events/{eventId}", async 
   const writerSnap = await getFirestore().collection("users").doc(writerUid).get();
   const writerName: string = writerSnap.get("displayName") || writerSnap.get("email") || "メンバー";
 
+  // Step 56：中身が何も変わっていない書き込み（関数がつながりを切っただけ等）では送らない
+  if (before?.exists && LINKED_CONTENT_FIELDS.every((field) => sameValue(before.get(field), after.get(field)))) return;
+
   // 何をしたかの一言を決める
   const kind = isTask ? "タスク" : "予定";
   let action: string;
@@ -262,8 +284,17 @@ export const notifyScheduleChange = onDocumentWritten("events/{eventId}", async 
     action = "編集しました";
   }
 
-  // 書いた本人を除いた全員へ、同時に送る
-  const receivers = memberUids.filter((uid) => uid !== writerUid);
+  // Step 56：つながった写しの書き換え（前も後も写し）なら、元のカレンダーのメンバーは飛ばす。
+  // その人たちには元の書き換えの通知がもう届いている（二重の通知を防ぐ）。元がマイカレンダーなら元の通知は無いので誰も飛ばさない
+  let alreadyNotified: string[] = [];
+  const originalCalendarId: string | undefined = after.get("linkedCalendarId");
+  if (before?.exists && before.get("linkedFrom") && after.get("linkedFrom") && originalCalendarId) {
+    const originalCalendarSnap = await getFirestore().collection("calendars").doc(originalCalendarId).get();
+    alreadyNotified = originalCalendarSnap.get("memberUids") ?? [];
+  }
+
+  // 書いた本人と、元の通知を受け取った人を除いた全員へ、同時に送る
+  const receivers = memberUids.filter((uid) => uid !== writerUid && !alreadyNotified.includes(uid));
   await Promise.all(
     receivers.map((uid) =>
       sendToUser(uid, calendarName, `${writerName}さんが${kind}「${title}」を${action}`, calendarId),
@@ -459,7 +490,9 @@ function sameValue(a: unknown, b: unknown): boolean {
  * 写し自身の書き込み（印 linkedFrom がある）では何もしない。そうしないと、
  * 写しへの書き写し → また関数が動く → … と終わらなくなる。
  * 中身が何も変わっていない（元を作った人がリマインダーだけ直した等）ときも書かない（入れ先に「編集しました」の通知が無駄に飛ぶため）。
- * 管理者の権限で書くので、ルールには縛られない（元のカレンダーから外された人の写しにも届く。要件定義書の ⚠️）。
+ * 管理者の権限で書くので、ルールには縛られない。
+ * そこで Step 56 から、写しを作った人が今も元を読めるか（元のカレンダーのメンバーか）を 1 枚ずつ確かめ、
+ * 読めなくなっていれば書き写さずに「つながりを切る」（写しは最後の中身のまま、ふつうの予定として残る）。
  */
 export const syncLinkedCopies = onDocumentWritten("events/{eventId}", async (event) => {
   const eventId = event.params.eventId;
@@ -479,11 +512,25 @@ export const syncLinkedCopies = onDocumentWritten("events/{eventId}", async (eve
   const copies = await getFirestore().collection("events").where("linkedFrom", "==", eventId).get();
   if (copies.empty) return;
 
+  // Step 56：元を読める人の一覧。マイカレンダー（id ＝ 持ち主の uid）なら本人だけ、共有ならカレンダーの memberUids
+  const originalCalendarId: string = current.get("calendarId");
+  const originalCalendarSnap = await getFirestore().collection("calendars").doc(originalCalendarId).get();
+  const readers: string[] = originalCalendarSnap.exists
+    ? originalCalendarSnap.get("memberUids") ?? []
+    : [originalCalendarId];
+
+  // 写しを 2 つに分ける：作った人が今も元を読める写し（今までどおり）／読めなくなった写し（つながりを切る）
+  const stillLinked = copies.docs.filter((copy) => readers.includes(copy.get("createdBy")));
+  const cutOff = copies.docs.filter((copy) => !readers.includes(copy.get("createdBy")));
+
   const batch = getFirestore().batch();
+  cutOff.forEach((copy) =>
+    batch.update(copy.ref, { linkedFrom: FieldValue.delete(), linkedCalendarId: FieldValue.delete() }),
+  );
   if (!after?.exists) {
     // 元が消えた → 写しも消す
-    copies.docs.forEach((copy) => batch.delete(copy.ref));
-    logger.info("元が消えたので写しも消した", { eventId, count: copies.size });
+    stillLinked.forEach((copy) => batch.delete(copy.ref));
+    logger.info("元が消えたので写しも消した", { eventId, count: stillLinked.length, cutOff: cutOff.length });
   } else {
     // 元の中身を写しへ。元に無い項目（予定 ⇄ タスクを切り替えたときの古い項目）は写しからも消す
     const patch: Record<string, unknown> = {};
@@ -491,8 +538,48 @@ export const syncLinkedCopies = onDocumentWritten("events/{eventId}", async (eve
       const value = after.get(field);
       patch[field] = value === undefined ? FieldValue.delete() : value;
     }
-    copies.docs.forEach((copy) => batch.update(copy.ref, patch));
-    logger.info("元の変更を写しへ書き写した", { eventId, count: copies.size });
+    stillLinked.forEach((copy) => batch.update(copy.ref, patch));
+    logger.info("元の変更を写しへ書き写した", { eventId, count: stillLinked.length, cutOff: cutOff.length });
   }
   await batch.commit();
+});
+
+/** Step 56：リマインダーの時刻に関わる項目。どれかが変わったら、予約を付け直す必要がある */
+const REMINDER_TIME_FIELDS = ["type", "startAt", "dueAt", "reminderMinutesBefore"];
+
+/**
+ * Step 56：リマインダーの付いた予定・タスクの日時が変わったり消えたりしたら、予約していそうな人の端末へ見えない合図を送る。
+ *
+ * リマインダーは、保存した人の端末の中（WorkManager）に予約されている（Step 26）。
+ * 関数が写しを書き換えたり消したりしても、端末はそれを知らないので、古い時刻のまま鳴っていた。
+ * 合図を受けた端末は、自分にその予定の予約があるときだけ、予定を読み直して付け直す（無ければ何もしない）。
+ *
+ * 送り先は「作った人」と「直前に書いた人」。予約は作成・編集画面で保存した人の端末にあるため。
+ * 通知設定（mutedCalendarIds）には従わない（画面に出る通知ではないので）。
+ */
+export const refreshReminders = onDocumentWritten("events/{eventId}", async (event) => {
+  const eventId = event.params.eventId;
+  const before = event.data?.before;
+  const after = event.data?.after;
+
+  // 前にリマインダーが付いていなければ、どの端末にも予約は無い
+  if (!before?.exists || before.get("reminderMinutesBefore") == null) return;
+
+  const deleted = !after?.exists;
+  // 消えていない、かつ時刻に関わる項目が何も変わっていなければ、付け直す必要はない
+  if (!deleted && REMINDER_TIME_FIELDS.every((field) => sameValue(before.get(field), after.get(field)))) return;
+
+  // 送り先（同じ人が 2 回入らないよう Set で重複を消す）
+  const uids = new Set<string>([before.get("createdBy"), before.get("updatedBy")].filter((uid) => !!uid));
+
+  await Promise.all(
+    [...uids].map(async (uid) => {
+      const userSnap = await getFirestore().collection("users").doc(uid).get();
+      await deliver(uid, userSnap, {
+        [KEY_PUSH_REMINDER_ITEM_ID]: eventId,
+        [KEY_PUSH_REMINDER_DELETED]: deleted ? "true" : "false",
+      });
+    }),
+  );
+  logger.info("リマインダーの付け直しを端末へ知らせた", { eventId, deleted, count: uids.size });
 });
