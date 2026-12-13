@@ -4,13 +4,15 @@ import android.content.Context
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.Worker
 import androidx.work.workDataOf
+import kotlinx.coroutines.flow.first
 import com.example.kotonowa.domain.model.ScheduleItem
+import com.example.kotonowa.domain.model.reminderAt
 import com.example.kotonowa.domain.repository.ReminderScheduler
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Duration
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,17 +34,10 @@ class ReminderSchedulerImpl @Inject constructor(
 
     override fun schedule(item: ScheduleItem) {
 
-        // 通知なし（null）なら、予約せずに古い予約を消して終わり
-        val minutesBefore = item.reminderMinutesBefore ?: return cancel(item.id)
-
-        // 予定は開始、タスクは期限を基準にする（grammar §5-㊳ の値を返す when）
-        val baseAt = when (item) {
-            is ScheduleItem.Event -> item.startAt
-            is ScheduleItem.Task -> item.dueAt
-        }
-
-        // 「○分前」を引いて、通知を出したい時刻を求める（grammar §4-(61) の plus/minus）
-        val notifyAt = baseAt.minus(minutesBefore.toLong(), ChronoUnit.MINUTES)
+        // 通知を出したい時刻。通知なし（null）なら、予約せずに古い予約を消して終わり
+        // TODO(56-B-5) 誰の：予定〔箱〕item の ／ 何をする：〔係〕reminderAt() で通知時刻を出す。null なら予約を取り消して終わる
+        //   （前はここに 10 行あった「何分前か → 基準の時刻 → 引き算」を、ScheduleItem.kt の reminderAt() に引っ越した）
+        val notifyAt = item.reminderAt() ?: return cancel(item.id)
 
         // ★5 setInitialDelay は「時刻」ではなく「あとどれくらい」なので、今との差を出す
         //     （grammar §8-(106) の⚠️）
@@ -57,6 +52,8 @@ class ReminderSchedulerImpl @Inject constructor(
             KEY_MESSAGE to "まもなく始まります",
             // 通知 id は Int。予定ごとに別の通知にしたいので id から数値を作る
             KEY_NOTIFICATION_ID to item.id.hashCode(),
+            // TODO(56-B-6) 名札 KEY_ITEM_ID で、予定の id を Worker に渡す（鳴る直前に読み直すため）。お手本は 2 行上の KEY_TITLE の行
+            KEY_ITEM_ID to item.id,
         )
 
         val request = OneTimeWorkRequestBuilder<ReminderWorker>()
@@ -72,6 +69,17 @@ class ReminderSchedulerImpl @Inject constructor(
             ExistingWorkPolicy.REPLACE,
             request,
         )
+    }
+
+    override suspend fun isScheduled(itemId: String): Boolean {
+        val infos = WorkManager.getInstance(context)
+            // TODO(56-B-7) 予約の名前で、その名前の予約の様子の一覧を見張る管をもらう。名前は cancel と同じ〔係〕workName(itemId)
+            .getWorkInfosForUniqueWorkFlow(workName(itemId))
+            // 見張る必要はないので、最初の 1 回だけもらう（grammar §2-(158)）
+            .first()
+        // TODO(56-B-8) 一覧の中に「まだ終わっていない（鳴っていない）予約」が 1 つでもあるか（grammar §4 の any・§8-(165)）
+        //   誰の：予約の様子〔箱〕info の ／ 何をする：状態 state が「終わった」（isFinished）では「ない」
+        return infos.any { info -> !info.state.isFinished }
     }
 
     override fun cancel(itemId: String) {

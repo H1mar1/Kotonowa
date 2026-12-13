@@ -1,6 +1,7 @@
 package com.example.kotonowa.domain.model
 
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 /**
  * 予定（Event）とタスク（Task）を統一して扱うための型。
@@ -85,6 +86,25 @@ sealed class ScheduleItem {
  * 「このカレンダーにもう入っているか」は、この id を 1 回読めば分かる（要件定義書「つながった予定」）。
  */
 fun linkedCopyId(originalId: String, destCalendarId: String): String = "${originalId}_$destCalendarId"
+
+/**
+ * Step 56：リマインダーを鳴らしたい時刻。予定は開始、タスクは期限から「○分前」を引く。
+ * リマインダーなし（reminderMinutesBefore が null）なら null。
+ * 予約する係（ReminderSchedulerImpl）と、鳴る直前に確かめる係（ReminderWorker）の両方が使う。
+ */
+fun ScheduleItem.reminderAt(): Instant? {
+    // TODO(56-B-3) 「何分前か」〔箱〕reminderMinutesBefore を取り出す。null（通知なし）なら、答え null で終わる
+    //   お手本（ReminderSchedulerImpl に前あった行）：val minutesBefore = item.reminderMinutesBefore ?: return cancel(item.id)
+    //   ここは ScheduleItem 自身の中なので item. は要らない（grammar §4-㊲）
+    val minutesBefore = reminderMinutesBefore ?: return null
+    val baseAt = when (this) {
+        is ScheduleItem.Event -> startAt
+        is ScheduleItem.Task -> dueAt
+    }
+    // TODO(56-B-4) 基準の時刻〔箱〕baseAt から minutesBefore 分を引いた時刻を答えにする
+    //   お手本（ReminderSchedulerImpl に前あった行）：val notifyAt = baseAt.minus(minutesBefore.toLong(), ChronoUnit.MINUTES)
+    return baseAt.minus(minutesBefore.toLong(), ChronoUnit.MINUTES)
+}
 
 /**
  * この予定から、入れ先のカレンダーに置く写しを作る（Step 55）。

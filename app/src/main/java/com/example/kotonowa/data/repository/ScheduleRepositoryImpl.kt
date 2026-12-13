@@ -1,6 +1,7 @@
 package com.example.kotonowa.data.repository
 
 import com.example.kotonowa.domain.model.ScheduleItem
+import com.example.kotonowa.domain.model.ScheduleNotFoundException
 import com.example.kotonowa.domain.repository.ScheduleRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
@@ -103,7 +104,9 @@ class ScheduleRepositoryImpl @Inject constructor(
             .await()
 
         if (!snapshot.exists()) {
-            throw IllegalStateException("予定が見つかりません(id=$itemId)")
+            // TODO(56-B-2) 誰の：〔型〕ScheduleNotFoundException の ／ 何をする：見つからなかった予定の id〔箱〕itemId を渡して作り、投げる
+            //   お手本（今まで書いてあった行）：throw IllegalStateException("予定が見つかりません(id=$itemId)")
+            throw ScheduleNotFoundException(itemId)
         }
         Result.success(snapshot.toScheduleItem())
     } catch (e: Exception) {
