@@ -3419,6 +3419,24 @@ state.copy(
 - 元の集まりは書き換わらない（`List` の `+`（§4-(153)）と同じ）。だから `copy(… = 新しい集まり)` で状態の箱に入れ直す
 - チェックの付け外し（反転）は「入っていれば除く、無ければ足す」の `if` 式（§5-㊳）1 つで書ける
 
+### (167) 日付を文字にする・文字から戻す `"…$date"` ／ `LocalDate.parse(文字)`（2026-12-14、Step 57 で追記）
+
+```kotlin
+fun scheduleEdit(date: LocalDate) = "schedule_edit?date=$date"        // → "schedule_edit?date=2026-12-14"
+
+val initialDate: LocalDate? = savedStateHandle.get<String>("date")?.let { LocalDate.parse(it) }
+```
+
+| 書き方 | 意味 |
+|---|---|
+| `"…$date"` | `LocalDate` を文字に入れると、`toString()` が呼ばれて `年-月-日`（ISO の形。例 `2026-12-14`）になる |
+| `LocalDate.parse("2026-12-14")` | その形の文字を `LocalDate` に戻す。形が違う文字だとエラーで落ちる |
+| `savedStateHandle.get<String>("date")` | 住所の欄から文字として受け取る。欄が無ければ `null` |
+| `?.let { LocalDate.parse(it) }` | `null` でなければ日付に戻す。`null` ならそのまま `null`（§1 の `?.let`） |
+
+**住所に載せられるのは文字だけ**なので、渡すときに文字にして、受け取った側で日付に戻す。
+`toString()` と `parse()` は同じ形（ISO）を使うので、行って戻ってくると同じ日付になる。
+
 ## §5 判定（条件分岐）
 
 ### ㉑ `if (条件) { }` — 条件が成り立つときだけ実行

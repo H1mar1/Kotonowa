@@ -1074,6 +1074,17 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 - 55-E で踏んだところ：`if (uiState.isOriginalCreator)` だけにした（「写しではない」が抜け、**ビルドが通るのに**ふつうの予定から［編集］が消える。`isOriginalCreator` は写しを開いたときだけ調べる箱）
 - 55-F で踏んだところ：`if(row.copy(canEdit = …) in row)`（`if` 式の条件の場所に「はい」の答えを入れ、`else` も無い。条件 `row.task.linkedFrom != null`・A `row.copy(…)`・B `row` に分ける）
 - **55-G（2026-12-13）。** ① test が school にタスク「G55Task」を作り、マイカレンダーへ 5 分前のリマインダーつきで入れる（写しの詳細に「5分前」）。② `+tester` が自分のマイカレンダーへも入れる → 写しには［編集］が無く［このカレンダーから外す］が出る。③ `+tester` が写しにチェック → school の元も完了。④ test が元の題名を「G55Task_renamed」に → test・`+tester` の写しも変わり、完了も外れない。⑤ `+tester`（school の編集者）が元を削除 → `+tester` と test の両方のマイカレンダーから写しが消えた（関数）。`PERMISSION_DENIED` は `+tester` のログアウトの瞬間の 5 件だけ（Step 28 の 💡 と同じ）。閲覧者で写しのチェックが灰色になる場合は 2026-12-14 に確認（下の 💡）。エミュレータは test でログイン中。**これで Step 55 は完了。**
+### Step 57：選んだ日付で作成画面を開く（ブランチ `feature/add-on-selected-date`、2026-12-14）
+
+**理由（ユーザーの要望）。** 升目で日付を選んで「＋」を押しても、作成画面がいつも今日の日付で開いて使いにくかった。
+**設計（2026-12-14 にユーザーが選択）：** 日付は**画面の住所に載せる**（`schedule_edit?date=2026-12-14`。Step 53-G の `?attach=` と同じおまけの欄）。時刻は今までどおり（今の次の正時〜1 時間・タスクの期限は 23:59）で、日付だけ差し替える。
+**実装はユーザーの依頼で Claude が書いた。**
+
+- `Routes.SCHEDULE_EDIT` を `"schedule_edit?date={date}"` に、`scheduleEdit(date)` を追加。`composable` に `navArgument("date")`（`nullable`・既定 `null`）
+- `CalendarScreen` の `onAddClick` を `(LocalDate) -> Unit` にし、「＋」で `uiState.selectedDate` を渡す
+- `ScheduleEditViewModel`：`savedStateHandle.get<String>("date")?.let { LocalDate.parse(it) }`（grammar §4-(167)）。作成モードで日付があれば `startDate` / `endDate` / `dueDate` を差し替える。編集（`schedule_edit/{itemId}`）は別の住所なので影響なし
+- 実機確認（adb）：12/20 を選んで「＋」→ 開始・終了 12/20、タスクに切り替えると期限 12/20 23:59。12/14（今日）でも同じく 12/14 で開く
+
 ### Step 56：つながった予定の既知の制限を直す（ブランチ `fix/linked-events-limits`、2026-12-13〜）
 
 **設計（2026-12-13 にユーザーが選択）。** Step 55 の既知の制限 4 つをすべて直す。

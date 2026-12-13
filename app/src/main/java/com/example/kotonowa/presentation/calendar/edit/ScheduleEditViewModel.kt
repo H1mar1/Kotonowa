@@ -62,6 +62,12 @@ class ScheduleEditViewModel @Inject constructor(
 
     private val itemId: String? = savedStateHandle["itemId"]
 
+    /**
+     * Step 57：ホームで選んでいた日付（「＋」から来たときだけ。住所の ?date= から受け取る）。
+     * 住所には "2026-12-14" の形の文字で入っているので、LocalDate.parse で日付に戻す（grammar §4-(167)）
+     */
+    private val initialDate: LocalDate? = savedStateHandle.get<String>("date")?.let { LocalDate.parse(it) }
+
     private var originalItem: ScheduleItem? = null
 
     /** Step 55-E：写しの編集で、「元の予定も書き換えますか？」の答えを待っている間の、入力どおりの写し（Claude が書いた） */
@@ -71,6 +77,10 @@ class ScheduleEditViewModel @Inject constructor(
         if (itemId != null) {
             load(itemId)
         } else {
+            // Step 57：選んでいた日付で開く。時刻は今までどおり（今の次の正時〜1 時間・期限は 23:59）。日付だけ差し替える
+            if (initialDate != null) {
+                _uiState.update { it.copy(startDate = initialDate, endDate = initialDate, dueDate = initialDate) }
+            }
             // Step 55-D：作成するとき。置き場所は掲示板のカレンダー（無ければマイカレンダー）。まだ保存していないので、どれも「入っていない」
             val myUid = uid
             if (myUid != null) loadLinkTargets(null, selectedCalendarRepository.selected.value?.id ?: myUid)
