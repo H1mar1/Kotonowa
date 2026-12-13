@@ -1063,12 +1063,13 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 | 55-D | 作成・編集画面：「ほかのカレンダーにも入れる」（入れ先を複数チェック） | ✅ 12-13（55-D-2 は答えを見て Claude が記入。候補集め `findLinkTargets` を `presentation/calendar/LinkTargets.kt` に切り出し（詳細画面もこれを使う）・欄の見た目は Claude。adb 確認：作成で school にチェック → school に写し → 元を編集すると school にチェック済み → 外して保存 → 写しが消える） |
 | 55-E | 写しの編集：元を作った人だけ・「元の予定も書き換えますか？」＋もともとの不具合 2 つ（リマインダーが戻らない・完了が外れる） | ✅ 12-13（`withoutLink`・`saveCopy` の流れ・小窓・詳細画面の「元を作った人か」は Claude。adb 確認：写しに［編集］→ はい＝元も変わり写しはつながったまま／いいえ＝写しだけ変わり 🔗 が消える・元はそのまま、ふつうの予定にも［編集］が出る） |
 | 55-F | タスクの完了：写しのチェックで元を切り替える（元で書き込める人だけ押せる） | ✅ 12-13（55-F-3・5 の直しは Claude。共通の係 `toggleTaskCompleted`（`presentation/calendar/TaskCompletion.kt`）・書き込めるカレンダー `findWritableCalendars`・その読み込みは Claude。adb 確認：school の写しのタスクにチェック → マイカレンダーの元も完了・写しも完了、元を消すと school の写しも消える（関数）） |
-| 55-G | 実機確認 | |
+| 55-G | 実機確認 | ✅ 12-13（Claude が adb で操作、ユーザーがログインを担当） |
 
 - 55-D で踏んだところ：55-D-2 の答えを、元からあった `state.copy(checkedLinkIds = ` の中に貼って `copy` が 2 重・`)` 不足、`checked = target.calendarId in checkedLinkIds`（画面では状態の箱の中身なので `uiState.` が要る）
 - 💡 55-D で見つけた、もともとある不具合（55-E で直した）：編集画面の `load()` がリマインダーを入力欄に戻さない（保存すると消える）、`save()` がタスクをいつも `isCompleted = false` で作り直す（完了したタスクを編集すると未完了に戻り、つながった予定では関数が写しにも書き写す）
 - 55-E で踏んだところ：`if (uiState.isOriginalCreator)` だけにした（「写しではない」が抜け、**ビルドが通るのに**ふつうの予定から［編集］が消える。`isOriginalCreator` は写しを開いたときだけ調べる箱）
 - 55-F で踏んだところ：`if(row.copy(canEdit = …) in row)`（`if` 式の条件の場所に「はい」の答えを入れ、`else` も無い。条件 `row.task.linkedFrom != null`・A `row.copy(…)`・B `row` に分ける）
+- **55-G（2026-12-13）。** ① test が school にタスク「G55Task」を作り、マイカレンダーへ 5 分前のリマインダーつきで入れる（写しの詳細に「5分前」）。② `+tester` が自分のマイカレンダーへも入れる → 写しには［編集］が無く［このカレンダーから外す］が出る。③ `+tester` が写しにチェック → school の元も完了。④ test が元の題名を「G55Task_renamed」に → test・`+tester` の写しも変わり、完了も外れない。⑤ `+tester`（school の編集者）が元を削除 → `+tester` と test の両方のマイカレンダーから写しが消えた（関数）。`PERMISSION_DENIED` は `+tester` のログアウトの瞬間の 5 件だけ（Step 28 の 💡 と同じ）。閲覧者で写しのチェックが灰色になる場合は未確認（`+tester` が編集者のため）。エミュレータは test でログイン中。**これで Step 55 は完了。**
 ### Step 54：ログアウトしたあと、端末に Firestore の写しを残さない（ブランチ `fix/firestore-memory-cache`、2026-12-08〜）
 
 **理由。** 53-H で、同じ端末で前にログインしていた人の予定・トークの写し（キャッシュ）が、**端末のファイルに残り続ける**ことが分かった
