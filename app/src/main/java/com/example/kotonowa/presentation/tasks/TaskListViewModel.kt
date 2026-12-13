@@ -7,6 +7,8 @@ import com.example.kotonowa.domain.model.ScheduleItem
 import com.example.kotonowa.domain.repository.AuthRepository
 import com.example.kotonowa.domain.repository.CalendarRepository
 import com.example.kotonowa.domain.repository.ScheduleRepository
+import com.example.kotonowa.presentation.calendar.findWritableCalendars
+import com.example.kotonowa.presentation.calendar.toggleTaskCompleted
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -70,6 +72,10 @@ class TaskListViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
+            // Step 55-F：自分が書き込めるカレンダーを先に 1 回読む（写しの行のチェックを押せるか。Claude が書いた）
+            val editableIds = runCatching { findWritableCalendars(calendarRepository, uid) }.getOrDefault(emptyList())
+                .map { (calendarId, _) -> calendarId }
+                .toSet()
             try {
                 calendarRepository.observeMyCalendars(uid)
                     // 入っているカレンダーの一覧が流れてくるたびに、「全カレンダー分のタスクの管」を作り直す
@@ -95,7 +101,14 @@ class TaskListViewModel @Inject constructor(
                         combine(listOf(myRows) + sharedRows) { lists -> lists.toList().flatten() }
                     }
                     .collect { rows ->
-                        _uiState.update { it.copy(rows = rows, isLoading = false) }
+                        // Step 55-F：写しの行だけ、押せるかを「元のカレンダーに書き込めるか」に置き換える
+                        val fixedRows = rows.map { row ->
+                            // TODO(55-F-5) 写しの行（row.task.linkedFrom が無しでない）なら、canEdit を「元のカレンダー（row.task.linkedCalendarId）が
+                            //   editableIds に入っているか」にした行を作る（row.copy(canEdit = …)。§7-㉗）。写しでなければ row のまま
+                            //   55-F-4 と同じ if 式の形
+                            if (row.task.linkedFrom != null) row.copy(canEdit = row.task.linkedCalendarId in editableIds) else row
+                        }
+                        _uiState.update { it.copy(rows = fixedRows, isLoading = false) }
                     }
             } catch (e: CancellationException) {
                 throw e
@@ -149,12 +162,9 @@ class TaskListViewModel @Inject constructor(
      */
     fun toggleCompleted(task: ScheduleItem.Task) {
         viewModelScope.launch {
-            // TODO(47-C-5) CalendarViewModel.toggleCompleted の中身（copy → updateItem → onFailure）を写す
-            val update = task.copy(
-                isCompleted = !task.isCompleted,
-                updatedAt = Instant.now(),
-            )
-            scheduleRepository.updateItem(update)
+            // Step 55-F：ホームと同じく、共通の係に任せる（写しなら元を切り替える）
+            // TODO(55-F-3) 55-F-2 で書いた 1 行と同じ
+            toggleTaskCompleted(scheduleRepository, task)
                 .onFailure {
                     _uiState.update { it.copy(errorMessage = "更新できませんでした") }
                 }

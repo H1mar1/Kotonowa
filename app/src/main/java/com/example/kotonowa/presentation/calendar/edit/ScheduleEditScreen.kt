@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
@@ -91,6 +93,11 @@ fun ScheduleEditScreen(
         onReminderChange = viewModel::onReminderChange,
         onReminderMenuOpen = viewModel::onReminderMenuOpen,
         onReminderMenuDismiss = viewModel::onReminderMenuDismiss,
+        // TODO(55-D-6) チェックが押されたら：頭脳の onLinkTargetToggle を、見た目係にそのまま手渡す（すぐ上の行と同じ形）
+        onLinkTargetToggle = viewModel::onLinkTargetToggle,
+        // Step 55-E（Claude が書いた）
+        onOverwriteAnswer = viewModel::saveCopy,
+        onOverwriteDismiss = viewModel::dismissOverwriteDialog,
         onPickerDismiss = viewModel::onPickerDismiss,
         onSaveClick = viewModel::save,
         onNavigateBack = onNavigateBack,
@@ -124,6 +131,9 @@ private fun ScheduleEditContent(
     onDueDateChange: (LocalDate) -> Unit,
     onDueTimeChange: (LocalTime) -> Unit,
     onReminderChange: (Int?) -> Unit,
+    onLinkTargetToggle: (String) -> Unit,
+    onOverwriteAnswer: (Boolean) -> Unit,
+    onOverwriteDismiss: () -> Unit,
     onReminderMenuOpen: () -> Unit,
     onReminderMenuDismiss: () -> Unit,
     onPickerDismiss: () -> Unit,
@@ -249,6 +259,55 @@ private fun ScheduleEditContent(
                     onClick = { onReminderChange(30) },
                 )
             }
+        }
+
+        // Step 55-E：写しの編集なら一言（Claude が書いた）
+        if (uiState.isEditingCopy) {
+            Text(
+                "🔗 これはほかのカレンダーの予定とつながった写しです。保存するとき、元の予定も書き換えるかを聞きます",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        // 「元の予定も書き換えますか？」（Step 55-E。Claude が書いた）
+        if (uiState.isOverwriteDialogOpen) {
+            AlertDialog(
+                onDismissRequest = onOverwriteDismiss,
+                title = { Text("元の予定も書き換えますか？") },
+                text = {
+                    Text("はい：元の予定と、ほかのカレンダーに入れた写しも全部変わります\nいいえ：この予定だけ変わり、元とのつながりが切れます")
+                },
+                confirmButton = {
+                    Row {
+                        // TODO(55-E-8) ［いいえ］が押されたら：誰の：呼び鈴 onOverwriteAnswer を ／ 何をする：「いいえ」（false）を添えて鳴らす
+                        //   すぐ右の［はい］（Claude が書いた）と同じ形。添えるものだけ違う
+                        TextButton(onClick = { onOverwriteAnswer(false) }) { Text("いいえ") }
+                        TextButton(onClick = { onOverwriteAnswer(true) }) { Text("はい") }
+                    }
+                },
+                dismissButton = { TextButton(onClick = onOverwriteDismiss) { Text("やめる") } },
+            )
+        }
+
+        // Step 55-D：ほかのカレンダーにも入れる（候補が無ければ出さない。Claude が骨組みを書いた）
+        if (uiState.linkTargets.isNotEmpty()) {
+            Text("ほかのカレンダーにも入れる", style = MaterialTheme.typography.labelLarge)
+            uiState.linkTargets.forEach { target ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        // TODO(55-D-5) チェックが付いているか：このカレンダーの id（target.calendarId）が、状態の checkedLinkIds の中にあるか（in）
+                        checked = target.calendarId in uiState.checkedLinkIds,
+                        onCheckedChange = { onLinkTargetToggle(target.calendarId) },
+                    )
+                    Text(target.name)
+                }
+            }
+            Text(
+                "入れた先にはリマインダーは付きません（付けるときは詳細画面の［ほかのカレンダーにも追加］から）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         val message = uiState.errorMessage
@@ -477,6 +536,9 @@ private fun ScheduleEditContentPreview() {
             onDueDateChange = {},
             onDueTimeChange = {},
             onReminderChange = {},
+            onLinkTargetToggle = {},
+            onOverwriteAnswer = {},
+            onOverwriteDismiss = {},
             onReminderMenuOpen = {},
             onReminderMenuDismiss = {},
             onPickerDismiss = {},

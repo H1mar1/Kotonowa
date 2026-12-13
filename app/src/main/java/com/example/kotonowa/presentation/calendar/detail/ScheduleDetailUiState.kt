@@ -1,6 +1,7 @@
 package com.example.kotonowa.presentation.calendar.detail
 
 import com.example.kotonowa.domain.model.ChatRoomId
+import com.example.kotonowa.presentation.calendar.LinkTarget
 import java.time.Instant
 import com.example.kotonowa.domain.model.ScheduleItem
 
@@ -35,11 +36,27 @@ data class ScheduleDetailUiState(
     // TODO(38-C-1) 型は「はい／いいえ」、最初は「いいえ」
     val canEdit: Boolean = false,
 
+    /**
+     * Step 55-E：写しなら、元を作ったのが自分か（Claude が書いた）。写しを編集できるのは元を作った人だけ（要件定義書「つながった予定」）。
+     * 元を 1 回読んで分かる。元が読めない（元のカレンダーのメンバーでない）ときは「いいえ」のまま
+     */
+    val isOriginalCreator: Boolean = false,
+
     // Step 53-G：［トークに貼る］の「貼る先を選ぶ」小窓（Claude が書いた）。開く・閉じる・読み込み中・並べるトーク
     val isPasteDialogOpen: Boolean = false,
     val isPasteLoading: Boolean = false,
     val pasteTargets: List<PasteTarget> = emptyList(),
+
+    // Step 55-C：［ほかのカレンダーにも追加］の小窓（Claude が書いた）。開く・閉じる・読み込み中・入れ先の候補・結果の一言
+    val isCopyDialogOpen: Boolean = false,
+    val isCopyLoading: Boolean = false,
+    val copyTargets: List<LinkTarget> = emptyList(),
+    val copyMessage: String? = null,
+    // TODO(55-C-1) 写しのリマインダー（何分前か、または「なし」）。最初は「なし」
+    //   作成画面の ScheduleEditUiState の reminderMinutesBefore と同じ〔型〕・同じ既定値
+    val copyReminder: Int? = null,
 )
+
 
 /**
  * ［トークに貼る］の貼る先 1 つ（Step 53-G。Claude が書いた）。トーク一覧の行（ChatListRow）を小さくしたもの。

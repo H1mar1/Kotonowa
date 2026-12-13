@@ -9,6 +9,7 @@
  * Step 46：招待を送る（アプリから呼び出す。users をアプリから読めなくするため、相手探しをサーバーへ移した）
  * Step 50：チャットに新しい発言があったら通知（タップでそのトーク画面を開けるよう、カレンダーの id も載せる）
  * Step 51：DM の新着通知／グループ・DM の部屋に「最後の発言」を書く（トーク一覧の並び順と一言に使う）
+ * Step 55：つながった予定（ほかのカレンダーに入れた写し）に、元の変更・削除を書き写す
  */
 import { initializeApp } from "firebase-admin/app";
 import { DocumentReference, DocumentSnapshot, FieldValue, getFirestore } from "firebase-admin/firestore";
@@ -434,4 +435,64 @@ export const sendInvite = onCall(async (request): Promise<{ result: SendInviteRe
 
   logger.info("招待状を書いた", { inviteId });
   return { result: "sent" };
+});
+
+/**
+ * Step 55：写しに書き写す中身の項目。リマインダー（写しごとに選ぶ）・置き場所・作った人・印は書き写さない。
+ * updatedBy も写すので、入れ先の共有カレンダーのメンバーには「（元を直した人）さんが編集しました」が届く（notifyScheduleChange）
+ */
+const LINKED_CONTENT_FIELDS = [
+  "type", "title", "description", "startAt", "endAt", "allDay", "dueAt", "isCompleted", "sortAt", "updatedAt", "updatedBy",
+];
+
+/** 2 つの値が同じか。時刻（Timestamp）は === では比べられないので isEqual を使う */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a && typeof a === "object" && "isEqual" in a && typeof (a as { isEqual: unknown }).isEqual === "function") {
+    return (a as { isEqual: (o: unknown) => boolean }).isEqual(b);
+  }
+  return a === b;
+}
+
+/**
+ * Step 55：元の予定が直されたら、全部の写しに中身を書き写す。元が消されたら、写しも消す。
+ *
+ * 写し自身の書き込み（印 linkedFrom がある）では何もしない。そうしないと、
+ * 写しへの書き写し → また関数が動く → … と終わらなくなる。
+ * 中身が何も変わっていない（元を作った人がリマインダーだけ直した等）ときも書かない（入れ先に「編集しました」の通知が無駄に飛ぶため）。
+ * 管理者の権限で書くので、ルールには縛られない（元のカレンダーから外された人の写しにも届く。要件定義書の ⚠️）。
+ */
+export const syncLinkedCopies = onDocumentWritten("events/{eventId}", async (event) => {
+  const eventId = event.params.eventId;
+  const before = event.data?.before;
+  const after = event.data?.after;
+
+  // 今の（消えたなら直前の）書類が写しなら何もしない
+  const current = after?.exists ? after : before;
+  if (!current?.exists || current.get("linkedFrom")) return;
+
+  // 作ったばかりの元には、まだ写しが無い
+  if (!before?.exists) return;
+
+  // 中身が変わっていなければ何もしない（消された場合は下へ進む）
+  if (after?.exists && LINKED_CONTENT_FIELDS.every((field) => sameValue(before.get(field), after.get(field)))) return;
+
+  const copies = await getFirestore().collection("events").where("linkedFrom", "==", eventId).get();
+  if (copies.empty) return;
+
+  const batch = getFirestore().batch();
+  if (!after?.exists) {
+    // 元が消えた → 写しも消す
+    copies.docs.forEach((copy) => batch.delete(copy.ref));
+    logger.info("元が消えたので写しも消した", { eventId, count: copies.size });
+  } else {
+    // 元の中身を写しへ。元に無い項目（予定 ⇄ タスクを切り替えたときの古い項目）は写しからも消す
+    const patch: Record<string, unknown> = {};
+    for (const field of LINKED_CONTENT_FIELDS) {
+      const value = after.get(field);
+      patch[field] = value === undefined ? FieldValue.delete() : value;
+    }
+    copies.docs.forEach((copy) => batch.update(copy.ref, patch));
+    logger.info("元の変更を写しへ書き写した", { eventId, count: copies.size });
+  }
+  await batch.commit();
 });

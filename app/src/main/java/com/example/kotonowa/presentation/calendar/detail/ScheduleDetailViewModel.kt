@@ -5,11 +5,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.kotonowa.domain.model.ChatRoomId
 import com.example.kotonowa.domain.model.MemberRole
+import com.example.kotonowa.domain.model.toLinkedCopy
 import com.example.kotonowa.domain.repository.AuthRepository
 import com.example.kotonowa.domain.repository.CalendarRepository
 import com.example.kotonowa.domain.repository.ChatRepository
 import com.example.kotonowa.domain.repository.ReminderScheduler
 import com.example.kotonowa.domain.repository.ScheduleRepository
+import com.example.kotonowa.presentation.calendar.findLinkTargets
 import com.google.android.play.core.integrity.g
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlin.coroutines.cancellation.CancellationException
@@ -60,6 +62,9 @@ class ScheduleDetailViewModel @Inject constructor(
     // TODO(48-A-1) すぐ上の roleJob と同じ形の箱を、名前 itemJob で作る（最初は「まだ見張っていない」＝ null）
     private var itemJob: Job? = null
 
+    /** Step 55-E：元を作った人かを調べ終えた元の id（予定は編集のたびに流れてくるので、同じ元なら読み直さない。Claude が書いた） */
+    private var checkedOriginalId: String? = null
+
     /** いま肩書きを見張っているカレンダーの id。同じカレンダーなら見張り直さないために覚えておく。 */
     private var roleCalendarId: String? = null
 
@@ -87,6 +92,9 @@ class ScheduleDetailViewModel @Inject constructor(
                             // TODO(38-C-2) 誰の：この頭脳の observeRole を ／ 何をする：この予定の置き場所（calendarId）で呼ぶ
                             //   ホームの 38-A-2 との違いは、渡すのが「カレンダー」ではなく「予定の calendarId（文字）」なこと
                             observeRole(item.calendarId)
+                            // Step 55-E：写しなら、元を作ったのが自分かを調べる（Claude が書いた）
+                            val from = item.linkedFrom
+                            if (from != null) checkOriginalCreator(from)
                         }
                     }
             }
@@ -110,6 +118,16 @@ class ScheduleDetailViewModel @Inject constructor(
         }
     }
 
+
+    /** 写しの元を 1 回読んで、元を作ったのが自分かを UiState に入れる（Step 55-E。Claude が書いた） */
+    private fun checkOriginalCreator(originalId: String) {
+        if (originalId == checkedOriginalId) return
+        checkedOriginalId = originalId
+        viewModelScope.launch {
+            scheduleRepository.getItem(originalId)
+                .onSuccess { original -> _uiState.update { it.copy(isOriginalCreator = original.createdBy == uid) } }
+        }
+    }
 
     /**
      * このカレンダーでの自分の肩書きを見張り、canEdit を UiState に入れる（Step 38）。
@@ -200,6 +218,80 @@ class ScheduleDetailViewModel @Inject constructor(
                 _uiState.update { it.copy(isPasteLoading = false, isPasteDialogOpen = false, errorMessage = "トークを読み込めませんでした") }
             }
         }
+    }
+
+    /**
+     * ［ほかのカレンダーにも追加］が押された（Step 55-C）。入れ先の候補を 1 回だけ読んで、小窓に並べる。
+     *
+     * 候補は「自分が書き込めるカレンダー」（マイカレンダー・自分がオーナー／編集者の共有カレンダー）から、元のカレンダーを除いたもの。
+     * それぞれ、写しの id（linkedCopyId）を 1 回読んで、もう入っているかを調べる。
+     * 写しから開いた場合も、比べるのは元（toLinkedCopy と同じく、写しの写しを作らない）。
+     */
+    fun openCopyDialog() {
+        val myUid = uid ?: return
+        val item = _uiState.value.item ?: return
+        _uiState.update {
+            it.copy(isCopyDialogOpen = true, isCopyLoading = true, copyTargets = emptyList(), copyMessage = null, copyReminder = null)
+        }
+
+        // 元の id とカレンダー（自分が写しなら印の先。toLinkedCopy の 55-A-4 と同じ考え方）
+        val originalId = item.linkedFrom ?: item.id
+        val originalCalendarId = item.linkedCalendarId ?: item.calendarId
+
+        viewModelScope.launch {
+            try {
+                // 入れられるカレンダーを集める（55-D で LinkTargets.kt の findLinkTargets へ引っ越した。55-C-2・3 で書いた式はそちらにある）
+                val targets = findLinkTargets(calendarRepository, scheduleRepository, myUid, originalId, originalCalendarId)
+
+                _uiState.update { it.copy(isCopyLoading = false, copyTargets = targets) }
+            } catch (e: CancellationException) {
+                throw e   // 取り止めの合図は失敗ではない（grammar §2-(91)）
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isCopyLoading = false, isCopyDialogOpen = false, errorMessage = "カレンダーを読み込めませんでした") }
+            }
+        }
+    }
+
+    /** 小窓のリマインダーが選ばれた（Step 55-C。Claude が書いた） */
+    fun onCopyReminderChange(minutes: Int?) {
+        _uiState.update { it.copy(copyReminder = minutes) }
+    }
+
+    /**
+     * 小窓で入れ先が押された（Step 55-C）。その入れ先に写しを作る。小窓は開いたまま（続けてほかにも入れられる）。
+     */
+    fun addCopy(calendarId: String) {
+        val myUid = uid ?: return
+        val state = _uiState.value
+        val item = state.item ?: return
+
+        viewModelScope.launch {
+            // TODO(55-C-4) 写しを作る：誰の：この予定〔箱〕item の ／ 何をする：写しを作る〔係〕toLinkedCopy（55-A）
+            //   渡す 3 つ：入れ先 calendarId・入れた人 myUid・小窓で選んだリマインダー state.copyReminder
+            val copy = item.toLinkedCopy(calendarId, myUid, state.copyReminder)
+            scheduleRepository.addItem(copy)
+                .onSuccess {
+                    // TODO(55-C-5) 写しのリマインダーを予約する：誰の：リマインダーの係〔箱〕reminderScheduler の ／ 何をする：予約する〔係〕schedule（写し copy を渡す）
+                    //   delete() の onSuccess の reminderScheduler.cancel(itemId) と同じ形（係と渡すものが違う）。「なし」なら schedule の中で予約しない（Step 26）
+                    reminderScheduler.schedule(copy)
+                    // 押した入れ先を「入っています」にして、一言を出す（Claude が書いた）
+                    val name = state.copyTargets.firstOrNull { target -> target.calendarId == calendarId }?.name ?: ""
+                    _uiState.update {
+                        it.copy(
+                            copyTargets = it.copyTargets.map { target ->
+                                if (target.calendarId == calendarId) target.copy(alreadyLinked = true) else target
+                            },
+                            copyMessage = "「$name」に入れました",
+                        )
+                    }
+                }
+                .onFailure { _uiState.update { it.copy(copyMessage = "入れられませんでした") } }
+        }
+    }
+
+    /** ［ほかのカレンダーにも追加］の小窓を閉じる（Step 55-C。Claude が書いた） */
+    fun closeCopyDialog() {
+        _uiState.update { it.copy(isCopyDialogOpen = false) }
     }
 
     /** 小窓の外・［やめる］が押された／貼る先が選ばれた（Step 53-G。Claude が書いた） */

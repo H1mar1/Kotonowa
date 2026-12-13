@@ -3381,6 +3381,24 @@ val settings = firestoreSettings {
 - `{ }` の中に何も書かない `memoryEagerGcSettings { }` は「既定のままで作る」という意味
 - できた紙は `窓口.firestoreSettings = 紙` で窓口に渡す。⚠️ 窓口を**初めて使う前**にしか渡せない（あとから渡すと落ちる）。だから Hilt が窓口を初めて作る `FirebaseModule` で渡す
 
+### (163) 集まり（Set）に 1 つ足す・1 つ除く `集まり + 1 つ` ／ `集まり - 1 つ`（2026-12-13、Step 55-D で追記）
+
+```kotlin
+state.copy(
+    checkedLinkIds = if (calendarId in state.checkedLinkIds) state.checkedLinkIds - calendarId
+                     else state.checkedLinkIds + calendarId
+)
+```
+
+| 書き方 | 結果 |
+|---|---|
+| `集まり + 1 つ` | 1 つ増えた**新しい**集まり（もう入っていれば、そのまま。Set は同じものを 2 つ持たない） |
+| `集まり - 1 つ` | 1 つ減った**新しい**集まり（入っていなければ、そのまま） |
+| `1 つ in 集まり` | 入っているか（§4-(93)） |
+
+- 元の集まりは書き換わらない（`List` の `+`（§4-(153)）と同じ）。だから `copy(… = 新しい集まり)` で状態の箱に入れ直す
+- チェックの付け外し（反転）は「入っていれば除く、無ければ足す」の `if` 式（§5-㊳）1 つで書ける
+
 ## §5 判定（条件分岐）
 
 ### ㉑ `if (条件) { }` — 条件が成り立つときだけ実行

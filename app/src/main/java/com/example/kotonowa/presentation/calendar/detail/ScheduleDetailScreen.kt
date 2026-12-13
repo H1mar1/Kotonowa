@@ -3,6 +3,7 @@ package com.example.kotonowa.presentation.calendar.detail
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -26,6 +28,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.kotonowa.domain.model.ChatRoomId
 import com.example.kotonowa.domain.model.ScheduleItem
+import com.example.kotonowa.presentation.calendar.LinkTarget
 import com.example.kotonowa.ui.theme.KotonowaTheme
 import java.time.Instant
 import java.time.ZoneId
@@ -64,6 +67,11 @@ fun ScheduleDetailScreen(
         onEditClick = onEditClick,
         // Step 53-G（Claude が書いた）
         onPasteClick = viewModel::openPasteDialog,
+        // Step 55-C（Claude が書いた）
+        onCopyClick = viewModel::openCopyDialog,
+        onCopyReminderChange = viewModel::onCopyReminderChange,
+        onCopyTargetClick = viewModel::addCopy,
+        onDismissCopy = viewModel::closeCopyDialog,
         onDismissPaste = viewModel::closePasteDialog,
         // 貼る先が選ばれたら、小窓を閉じてから、そのトークとこの予定の id を添えて呼び鈴を鳴らす（閉じずに行くと、戻ったとき開いたまま。33-H と同じ）
         onPasteTargetClick = { roomId ->
@@ -88,9 +96,26 @@ private fun ScheduleDetailContent(
     onPasteClick: () -> Unit,
     onDismissPaste: () -> Unit,
     onPasteTargetClick: (ChatRoomId) -> Unit,
+    onCopyClick: () -> Unit,
+    onCopyReminderChange: (Int?) -> Unit,
+    onCopyTargetClick: (String) -> Unit,
+    onDismissCopy: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val item = uiState.item
+
+    // Step 55-C：［ほかのカレンダーにも追加］の小窓（Claude が書いた）
+    if (uiState.isCopyDialogOpen) {
+        CopyTargetDialog(
+            isLoading = uiState.isCopyLoading,
+            targets = uiState.copyTargets,
+            reminder = uiState.copyReminder,
+            message = uiState.copyMessage,
+            onReminderChange = onCopyReminderChange,
+            onTargetClick = onCopyTargetClick,
+            onDismiss = onDismissCopy,
+        )
+    }
 
     // Step 53-G：「どのトークに貼りますか？」の小窓（Claude が書いた）。開く・閉じるは頭脳の箱を見るだけ（消す確認と同じ）
     if (uiState.isPasteDialogOpen) {
@@ -162,6 +187,15 @@ private fun ScheduleDetailContent(
                     Text(description)
                 }
 
+                // Step 55-C：写しなら、つながっていることを出す（Claude が書いた）
+                if (item.linkedFrom != null) {
+                    Text(
+                        "🔗 ほかのカレンダーの予定とつながっています（元が直されると、ここにも反映されます）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
                 if (message != null) {
                     Text(message, color = MaterialTheme.colorScheme.error)
                 }
@@ -174,16 +208,35 @@ private fun ScheduleDetailContent(
                 // Step 38-D：［編集］［削除］は書き換えてよい人にだけ出す。［戻る］は誰にでも出す
                 // TODO(38-D-1) 出す条件。誰の：状態の ／ 何か：書き換えてよいか（ホームの「＋」の 38-B-2 と同じ形）
                 if (uiState.canEdit) {
-                    Button(onClick = {onEditClick(item.id)},
-                        enabled =  !uiState.isDeleting,) {
-                        Text("編集")
+                    // Step 55-C：［編集］は、書き換えてよい人の中でも「写しではない」ときだけ出していた
+                    // TODO(55-E-9) 写しでも、元を作った人（uiState.isOriginalCreator）なら出す
+                    //   条件：「写しではない（55-C-7 で書いた式）」または「元を作った人」。「または」は ||
+                    if (item.linkedFrom==null || uiState.isOriginalCreator) {
+                        Button(onClick = {onEditClick(item.id)},
+                            enabled =  !uiState.isDeleting,) {
+                            Text("編集")
+                        }
                     }
                     Button(
                         onClick = onDeleteClick,
                         enabled = !uiState.isDeleting
                     ) {
-                        Text("削除")
+                        // Step 55-C：写しの［削除］は「このカレンダーから外す」（元・ほかの写しは残る。Claude が書いた）
+                        Text(if (item.linkedFrom != null) "このカレンダーから外す" else "削除")
                     }
+                    // 元の［削除］には一言添える（写しがあるかはここでは分からないので、いつも出す。Claude が書いた）
+                    if (item.linkedFrom == null) {
+                        Text(
+                            "ほかのカレンダーにも入れていれば、そちらからも消えます",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                // Step 55-C：［ほかのカレンダーにも追加］も読める人なら誰にでも出す（入れ先は自分が書き込めるカレンダーだけ。Claude が書いた）
+                OutlinedButton(onClick = onCopyClick, enabled = !uiState.isDeleting) {
+                    Text("ほかのカレンダーにも追加")
                 }
 
                 // Step 53-G：［トークに貼る］は読める人なら誰にでも出す（閲覧者もトークでは話せる。要件定義書 §3.6）
@@ -197,6 +250,68 @@ private fun ScheduleDetailContent(
             }
         }
     }
+}
+
+/**
+ * ［ほかのカレンダーにも追加］の小窓（Step 55-C。Claude が書いた）。
+ * 上でリマインダーを選び、下の入れ先を押すと、その場で写しができる（小窓は開いたまま。続けてほかにも入れられる）。
+ */
+@Composable
+private fun CopyTargetDialog(
+    isLoading: Boolean,
+    targets: List<LinkTarget>,
+    reminder: Int?,
+    message: String?,
+    onReminderChange: (Int?) -> Unit,
+    onTargetClick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("どのカレンダーにも入れますか？") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // リマインダー（作成画面と同じ 4 つ。入れる写しにだけ付く）
+                Text("入れた予定のリマインダー（何分前）", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf<Int?>(null, 5, 10, 30).forEach { minutes ->
+                        FilterChip(
+                            selected = reminder == minutes,
+                            onClick = { onReminderChange(minutes) },
+                            // 4 つが 1 行に収まるよう「前」は見出しに回した（53-H 前の確認で「30分前」が 2 行に折れた）
+                            label = { Text(minutes?.let { "${it}分" } ?: "なし") },
+                        )
+                    }
+                }
+                when {
+                    isLoading -> CircularProgressIndicator()
+                    targets.isEmpty() -> Text("入れられるカレンダーがありません")
+                    else -> LazyColumn {
+                        items(targets, key = { target -> target.calendarId }) { target ->
+                            TextButton(
+                                // TODO(55-C-6) 押されたら：誰の：呼び鈴 onTargetClick を ／ 何をする：この行のカレンダーの id（target.calendarId）を添えて鳴らす
+                                //   53-G-8 の onClick = { onTargetClick(target.roomId) } と同じ形（添えるものだけ違う）
+                                onClick = { onTargetClick(target.calendarId) },
+                                // もう入っているカレンダーは押せない
+                                enabled = !target.alreadyLinked,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    if (target.alreadyLinked) "✓ ${target.name}（入っています）" else "📅 ${target.name}",
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (message != null) {
+                    Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("閉じる") } },
+    )
 }
 
 /**
@@ -286,6 +401,10 @@ private fun ScheduleDetailContentEventPreview() {
             onPasteClick = {},
             onDismissPaste = {},
             onPasteTargetClick = {},
+            onCopyClick = {},
+            onCopyReminderChange = {},
+            onCopyTargetClick = {},
+            onDismissCopy = {},
         )
     }
 }
@@ -302,6 +421,10 @@ private fun ScheduleDetailContentTaskPreview() {
             onPasteClick = {},
             onDismissPaste = {},
             onPasteTargetClick = {},
+            onCopyClick = {},
+            onCopyReminderChange = {},
+            onCopyTargetClick = {},
+            onDismissCopy = {},
         )
     }
 }
@@ -326,6 +449,10 @@ private fun ScheduleDetailPastePreview() {
             onPasteClick = {},
             onDismissPaste = {},
             onPasteTargetClick = {},
+            onCopyClick = {},
+            onCopyReminderChange = {},
+            onCopyTargetClick = {},
+            onDismissCopy = {},
         )
     }
 }

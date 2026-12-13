@@ -262,7 +262,10 @@ fun CalendarScreen(
                                 onClick = { onItemClick(item.id) },
                                 onToggleCompleted = viewModel::toggleCompleted,
                                 // TODO(38-B-5) 誰の：状態の ／ 何か：書き換えてよいか（38-B-2 と同じものをそのまま渡す）
-                                canEdit = uiState.canEdit,
+                                // TODO(55-F-4) 写しなら（item.linkedFrom が無しでない）、元のカレンダー（item.linkedCalendarId）が
+                                //   書き込めるカレンダーの集まり（uiState.editableCalendarIds）に入っているか。写しでなければ今までどおり uiState.canEdit
+                                //   if を答えを返す式として使う（§5-㊳）。「入っているか」は in（§4-(93)）
+                                canEdit = if(item.linkedFrom != null)item.linkedCalendarId in uiState.editableCalendarIds else uiState.canEdit,
                             )
                         }
                     }
