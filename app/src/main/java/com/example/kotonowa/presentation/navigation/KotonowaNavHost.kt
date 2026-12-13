@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.navigation
 
+import java.time.LocalDate
 import com.example.kotonowa.domain.model.ChatRoomId
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,7 +34,12 @@ import com.example.kotonowa.presentation.tasks.TaskListScreen
 object Routes {
     const val LOGIN = "login"
     const val HOME = "home"
-    const val SCHEDULE_EDIT = "schedule_edit"
+    // Step 57：作成画面の住所。後ろの「?date={date}」は付けても付けなくてもよいおまけの欄（grammar §3-(161)。CHAT_ROOM の ?attach= と同じ形）。
+    //   ホームの「＋」から来たときだけ、選んでいた日付が "2026-12-14" の形で入る
+    const val SCHEDULE_EDIT = "schedule_edit?date={date}"
+
+    // Step 57：選んだ日付を住所の文字に差し込む。LocalDate を $ で文字に入れると "2026-12-14" の形になる（grammar §4-(167)）
+    fun scheduleEdit(date: LocalDate) = "schedule_edit?date=$date"
 
     // Step 19-A: 編集用ルート（SCHEDULE_DETAIL / scheduleDetail と同じ形）
     const val SCHEDULE_EDIT_ITEM = "schedule_edit/{itemId}"
@@ -211,7 +217,8 @@ fun KotonowaNavHost(
             }
 
             CalendarScreen(
-                onAddClick = { navController.navigate((Routes.SCHEDULE_EDIT)) },
+                // Step 57：選んでいた日付つきで作成画面を開く
+                onAddClick = { date -> navController.navigate(Routes.scheduleEdit(date)) },
                 onItemClick = { id -> navController.navigate(Routes.scheduleDetail(id)) },
                 onSetting = { navController.navigate(Routes.SETTING) },
                 onCreateCalendarClick = { navController.navigate(Routes.CALENDAR_CREATE) },
@@ -333,7 +340,17 @@ fun KotonowaNavHost(
             )
         }
 
-        composable(Routes.SCHEDULE_EDIT) {
+        composable(
+            route = Routes.SCHEDULE_EDIT,
+            arguments = listOf(
+                // Step 57：おまけの欄。「＋」以外から来たら付いていないので、無しでもよい・既定は null
+                navArgument("date") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) {
             ScheduleEditScreen(
                 onNavigateBack = {
                     navController.popBackStack()

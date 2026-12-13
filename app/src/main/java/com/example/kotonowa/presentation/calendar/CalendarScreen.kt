@@ -65,7 +65,8 @@ import java.time.format.DateTimeFormatter
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalendarScreen(
-    onAddClick: () -> Unit,
+    // Step 57：「＋」が押されたら、選んでいる日付を渡す（作成画面がその日で開く）
+    onAddClick: (LocalDate) -> Unit,
     onItemClick: (String) -> Unit,
     onSetting: () -> Unit,
     onCreateCalendarClick: () -> Unit,     // ▼ のメニューの「＋ 新しいカレンダー」（Step 33-H）
@@ -201,7 +202,7 @@ fun CalendarScreen(
             // TODO(38-B-2) 「＋」を出す条件。誰の：状態の ／ 何か：書き換えてよいとき（38-B-1 の逆。! は要らない）
             //   出さないときは何も描かない（Scaffold は空っぽの floatingActionButton を許す）
             if (uiState.canEdit) {
-                FloatingActionButton(onClick = onAddClick) {
+                FloatingActionButton(onClick = { onAddClick(uiState.selectedDate) }) {
                     Text("＋")
                 }
             }
