@@ -59,6 +59,12 @@ data class CalendarUiState(
     // TODO(38-A-1) 型は「はい／いいえ」、最初は「はい」（アプリはマイカレンダーから始まるため）
     val canEdit: Boolean = true,
 
+    /**
+     * Step 55-F：自分が書き込めるカレンダーの id（マイカレンダー＋オーナー／編集者の共有カレンダー。Claude が書いた）。
+     * 写しのタスクのチェックは、元のカレンダー（linkedCalendarId）がここに入っているときだけ押せる
+     */
+    val editableCalendarIds: Set<String> = emptySet(),
+
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
 )

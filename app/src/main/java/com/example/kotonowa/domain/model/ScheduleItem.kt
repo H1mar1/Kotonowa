@@ -127,3 +127,38 @@ fun ScheduleItem.toLinkedCopy(destCalendarId: String, myUid: String, reminderMin
         )
     }
 }
+
+/**
+ * 写しで入力した中身を、元の予定に当てはめたものを作る（Step 55-E。「元の予定も書き換えますか？」→ はい）。
+ *
+ * 中身（題名・メモ・日時・終日・期限・完了）は this（写しの入力）から、
+ * 「どの予定か」（id・置き場所・作った人・元のリマインダー）は original から取る。元なので印は無し（null）。
+ */
+fun ScheduleItem.toOriginalOf(original: ScheduleItem): ScheduleItem = when (this) {
+    is ScheduleItem.Event -> copy(
+        id = original.id,
+        calendarId = original.calendarId,
+        createdBy = original.createdBy,
+        reminderMinutesBefore = original.reminderMinutesBefore,
+        linkedFrom = null,
+        linkedCalendarId = null,
+    )
+    // TODO(55-E-5) タスクの枝。すぐ上の Event の枝と同じ 6 行（Task の copy() にも同じ名前の項目がある。55-A-5 と同じ考え方）
+    is ScheduleItem.Task -> copy(
+        id = original.id,
+        calendarId = original.calendarId,
+        createdBy = original.createdBy,
+        reminderMinutesBefore = original.reminderMinutesBefore,
+        linkedFrom = null,
+        linkedCalendarId = null,
+    )
+}
+
+/**
+ * つながりを切った予定を作る（Step 55-E。「元の予定も書き換えますか？」→ いいえ。Claude が書いた）。
+ * 印を 2 つとも消すだけで、ほかはそのまま。保存すると、ふつうの予定になる（以後、元を直しても書き写されない）
+ */
+fun ScheduleItem.withoutLink(): ScheduleItem = when (this) {
+    is ScheduleItem.Event -> copy(linkedFrom = null, linkedCalendarId = null)
+    is ScheduleItem.Task -> copy(linkedFrom = null, linkedCalendarId = null)
+}

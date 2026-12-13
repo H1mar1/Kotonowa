@@ -208,10 +208,10 @@ private fun ScheduleDetailContent(
                 // Step 38-D：［編集］［削除］は書き換えてよい人にだけ出す。［戻る］は誰にでも出す
                 // TODO(38-D-1) 出す条件。誰の：状態の ／ 何か：書き換えてよいか（ホームの「＋」の 38-B-2 と同じ形）
                 if (uiState.canEdit) {
-                    // TODO(55-C-7) ［編集］は、書き換えてよい人の中でも「写しではない」ときだけ出す（写しの編集は 55-E で作る）
-                    //   条件：この予定（item）の linkedFrom が無し（null）か。if の中に、外側の canEdit とは別にもう 1 段
-                    //   お手本は詳細画面の上のほうの if (description != null)（null と比べる形。ここは == null）
-                    if (item.linkedFrom == null) {
+                    // Step 55-C：［編集］は、書き換えてよい人の中でも「写しではない」ときだけ出していた
+                    // TODO(55-E-9) 写しでも、元を作った人（uiState.isOriginalCreator）なら出す
+                    //   条件：「写しではない（55-C-7 で書いた式）」または「元を作った人」。「または」は ||
+                    if (item.linkedFrom==null || uiState.isOriginalCreator) {
                         Button(onClick = {onEditClick(item.id)},
                             enabled =  !uiState.isDeleting,) {
                             Text("編集")

@@ -36,6 +36,12 @@ data class ScheduleDetailUiState(
     // TODO(38-C-1) 型は「はい／いいえ」、最初は「いいえ」
     val canEdit: Boolean = false,
 
+    /**
+     * Step 55-E：写しなら、元を作ったのが自分か（Claude が書いた）。写しを編集できるのは元を作った人だけ（要件定義書「つながった予定」）。
+     * 元を 1 回読んで分かる。元が読めない（元のカレンダーのメンバーでない）ときは「いいえ」のまま
+     */
+    val isOriginalCreator: Boolean = false,
+
     // Step 53-G：［トークに貼る］の「貼る先を選ぶ」小窓（Claude が書いた）。開く・閉じる・読み込み中・並べるトーク
     val isPasteDialogOpen: Boolean = false,
     val isPasteLoading: Boolean = false,

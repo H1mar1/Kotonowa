@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.kotonowa.domain.model.ScheduleItem
 import com.example.kotonowa.domain.model.linkedCopyId
 import com.example.kotonowa.domain.model.toLinkedCopy
+import com.example.kotonowa.domain.model.toOriginalOf
+import com.example.kotonowa.domain.model.withoutLink
 import com.example.kotonowa.domain.repository.AuthRepository
 import com.example.kotonowa.domain.repository.CalendarRepository
 import com.example.kotonowa.domain.repository.ReminderScheduler
@@ -61,6 +63,9 @@ class ScheduleEditViewModel @Inject constructor(
     private val itemId: String? = savedStateHandle["itemId"]
 
     private var originalItem: ScheduleItem? = null
+
+    /** Step 55-E：写しの編集で、「元の予定も書き換えますか？」の答えを待っている間の、入力どおりの写し（Claude が書いた） */
+    private var pendingCopy: ScheduleItem? = null
 
     init {
         if (itemId != null) {
@@ -121,6 +126,10 @@ class ScheduleEditViewModel @Inject constructor(
                                 itemType = ScheduleItemType.EVENT,
                                 title = item.title,
                                 description = item.description ?: "",
+                                // TODO(55-E-1) もともとの不具合の直し：保存されていたリマインダーを入力欄に戻す（戻さないと、保存したときに「なし」で上書きされる）
+                                //   下の Task の枝に Claude が書いた 1 行と同じ
+                                reminderMinutesBefore = item.reminderMinutesBefore,
+                                isEditingCopy = item.linkedFrom != null,   // Step 55-E（Claude が書いた）
 
                                 allDay = item.allDay,
                                 startDate = item.startAt.atZone(zone).toLocalDate(),
@@ -134,6 +143,9 @@ class ScheduleEditViewModel @Inject constructor(
                                 itemType = ScheduleItemType.TASK,
                                 title = item.title,
                                 description = item.description ?: "",
+                                // Step 55-E：もともとの不具合の直し（Claude が書いた。55-E-1 のお手本）
+                                reminderMinutesBefore = item.reminderMinutesBefore,
+                                isEditingCopy = item.linkedFrom != null,
 
                                 dueDate = item.dueAt.atZone(zone).toLocalDate(),
                                 dueTime = item.dueAt.atZone(zone).toLocalTime(),
@@ -290,6 +302,9 @@ class ScheduleEditViewModel @Inject constructor(
                     startAt = startAt,
                     endAt = endAt,
                     allDay = state.allDay,
+                    // Step 55-E：写しを編集しているなら印を引き継ぐ（作り直すと既定値 null になり、黙ってつながりが切れる。Claude が書いた）
+                    linkedFrom = original?.linkedFrom,
+                    linkedCalendarId = original?.linkedCalendarId,
                 )
 
                 ScheduleItemType.TASK -> ScheduleItem.Task(
@@ -303,8 +318,22 @@ class ScheduleEditViewModel @Inject constructor(
                     reminderMinutesBefore = state.reminderMinutesBefore,
                     updatedAt = now,
                     dueAt = state.dueDate.toInstant(state.dueTime),
-                    isCompleted = false,
+                    // TODO(55-E-2) もともとの不具合の直し：完了の状態を引き継ぐ。編集前の予定（original）がタスクならその isCompleted、
+                    //   そうでなければ（新規・予定からタスクへ切り替え）false
+                    //   「タスクとして見られるなら」は as?（§4-(156)。53-B の this[…] as? Timestamp と同じ）。続けて ?.isCompleted ?: false
+                    isCompleted = (original as? ScheduleItem.Task)?.isCompleted ?: false,
+                    // TODO(55-E-3) 写しを編集しているなら印を引き継ぐ。すぐ上の Event の枝に Claude が書いた 2 行と同じ
+                    linkedFrom = original?.linkedFrom,
+                    linkedCalendarId = original?.linkedCalendarId,
                 )
+            }
+
+            // Step 55-E：写しの編集なら、すぐには保存せず「元の予定も書き換えますか？」を聞く（答えは saveCopy で受け取る）
+            // TODO(55-E-4) 聞く条件：編集前の予定（original）が写しか ＝ その linkedFrom が無しでないか（original 自体が null かもしれないので ?.）
+            if (original ?. linkedFrom != null) {
+                pendingCopy = item
+                _uiState.update { it.copy(isSaving = false, isOverwriteDialogOpen = true) }
+                return@launch   // launch の { } だけを抜ける（grammar §2 の return@launch。loadTitle と同じ）
             }
 
             val result = if (original == null)
@@ -334,6 +363,57 @@ class ScheduleEditViewModel @Inject constructor(
                 }
         }
     }
+    /**
+     * 「元の予定も書き換えますか？」に答えた（Step 55-E）。
+     *
+     * はい  … 元を、写しで入力した中身に書き換える（元の置き場所・作った人・元のリマインダーのまま）。写し自身も入力どおりに書く
+     *          （中身は関数が書き写すものと同じ。写しのリマインダーを変えた場合のため）。ほかの写しには関数が書き写す
+     * いいえ … この写しだけ入力どおりに書き換え、つながりを切る（ふつうの予定になる）
+     * どちらも、ルールが「元を作った人か」を確かめる（55-B）。
+     */
+    fun saveCopy(overwriteOriginal: Boolean) {
+        val copy = pendingCopy ?: return
+        val from = copy.linkedFrom ?: return
+        _uiState.update { it.copy(isOverwriteDialogOpen = false, isSaving = true, errorMessage = null) }
+
+        viewModelScope.launch {
+            val result: Result<Unit> = if (overwriteOriginal) {
+                // 元を 1 回読む（読めなければ書き換えられない）
+                val original = scheduleRepository.getItem(from).getOrNull()
+                if (original == null) {
+                    Result.failure(IllegalStateException("元の予定が読めません"))
+                } else {
+                    // TODO(55-E-6) 元を書き換える：誰の：予定の窓口〔箱〕scheduleRepository の ／ 何をする：上書きする〔係〕updateItem
+                    //   渡すのは「写しの入力を元に当てはめたもの」＝ copy.toOriginalOf(original)（55-E-5 で作る係）
+                    //   その答え（Result）を、名前 originalResult の〔箱〕に入れる
+                    val originalResult = scheduleRepository.updateItem(copy.toOriginalOf(original))
+                    // 元を書けたら、写し自身も書く（Claude が書いた）
+                    if (originalResult.isSuccess) scheduleRepository.updateItem(copy) else originalResult
+                }
+            } else {
+                // TODO(55-E-7) つながりを切って写しだけ書き換える：誰の：予定の窓口の ／ 何をする：updateItem
+                //   渡すのは「印を消した写し」＝ copy.withoutLink()（Claude が書いた係）
+                scheduleRepository.updateItem(copy.withoutLink())
+            }
+
+            result
+                .onSuccess {
+                    reminderScheduler.schedule(copy)   // 写しのリマインダー（入力どおり）を予約し直す
+                    pendingCopy = null
+                    _uiState.update { it.copy(isSaving = false, isSaved = true) }
+                }
+                .onFailure {
+                    _uiState.update { it.copy(isSaving = false, errorMessage = "保存できていません") }
+                }
+        }
+    }
+
+    /** 「元の予定も書き換えますか？」で［やめる］・小窓の外が押された（編集を続ける。Claude が書いた） */
+    fun dismissOverwriteDialog() {
+        pendingCopy = null
+        _uiState.update { it.copy(isOverwriteDialogOpen = false) }
+    }
+
     /**
      * 「ほかのカレンダーにも入れる」のチェックどおりに、写しを作る・外す（Step 55-D）。
      * 作成画面から入れた写しにはリマインダーを付けない（元に付けたリマインダーと 2 回鳴らないため。付けたいときは詳細画面の小窓から）。

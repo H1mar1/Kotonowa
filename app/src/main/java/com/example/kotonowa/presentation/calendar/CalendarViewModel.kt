@@ -65,6 +65,14 @@ class CalendarViewModel @Inject constructor(
     private var roleJob: Job? = null
 
     init {
+        // Step 55-F：自分が書き込めるカレンダーを 1 回読んでおく（写しのタスクのチェックを押せるか＝元のカレンダーに書き込めるか。Claude が書いた）
+        viewModelScope.launch {
+            val myUid = uid ?: return@launch
+            val ids = runCatching { findWritableCalendars(calendarRepository, myUid) }.getOrDefault(emptyList())
+                .map { (calendarId, _) -> calendarId }
+                .toSet()
+            _uiState.update { it.copy(editableCalendarIds = ids) }
+        }
         // 掲示板を見張る。StateFlow は collect した瞬間に「今貼ってある紙」を 1 回流してくれるので、
         // 最初の observeMonth もここから始まる（grammar §2-(121)）。
         viewModelScope.launch {
@@ -328,11 +336,10 @@ class CalendarViewModel @Inject constructor(
 
     fun toggleCompleted(task: ScheduleItem.Task) {
         viewModelScope.launch {
-            val update = task.copy(
-                isCompleted = !task.isCompleted,
-                updatedAt = Instant.now(),
-            )
-            scheduleRepository.updateItem(update)
+            // Step 55-F：切り替えは共通の係 toggleTaskCompleted に任せる（写しなら元を切り替える。TaskCompletion.kt）
+            // TODO(55-F-2) 誰の：この頭脳の（どの頭脳にも属さない関数なので、名前だけで呼べる）／ 何をする：toggleTaskCompleted を呼ぶ
+            //   渡す 2 つ：予定の窓口〔箱〕scheduleRepository と、押されたタスク task。答えの封筒に、続けて .onFailure がつながる
+            toggleTaskCompleted(scheduleRepository, task)
                 .onFailure {
                     _uiState.update { it.copy(errorMessage = "更新できませんでした") }
                 }

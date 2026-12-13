@@ -91,4 +91,10 @@ data class ScheduleEditUiState(
     //   升目の datesWithItems（Step 23）と同じ「Set」。中身が LocalDate ではなく文字（カレンダーの id）
     val checkedLinkIds: Set<String> = emptySet(),
 
+    /** Step 55-E：つながった写しを編集しているか（画面に一言出す。Claude が書いた） */
+    val isEditingCopy: Boolean = false,
+
+    /** Step 55-E：「元の予定も書き換えますか？」の小窓を開いているか（Claude が書いた） */
+    val isOverwriteDialogOpen: Boolean = false,
+
     )

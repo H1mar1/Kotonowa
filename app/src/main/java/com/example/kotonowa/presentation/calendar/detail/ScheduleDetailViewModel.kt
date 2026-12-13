@@ -62,6 +62,9 @@ class ScheduleDetailViewModel @Inject constructor(
     // TODO(48-A-1) すぐ上の roleJob と同じ形の箱を、名前 itemJob で作る（最初は「まだ見張っていない」＝ null）
     private var itemJob: Job? = null
 
+    /** Step 55-E：元を作った人かを調べ終えた元の id（予定は編集のたびに流れてくるので、同じ元なら読み直さない。Claude が書いた） */
+    private var checkedOriginalId: String? = null
+
     /** いま肩書きを見張っているカレンダーの id。同じカレンダーなら見張り直さないために覚えておく。 */
     private var roleCalendarId: String? = null
 
@@ -89,6 +92,9 @@ class ScheduleDetailViewModel @Inject constructor(
                             // TODO(38-C-2) 誰の：この頭脳の observeRole を ／ 何をする：この予定の置き場所（calendarId）で呼ぶ
                             //   ホームの 38-A-2 との違いは、渡すのが「カレンダー」ではなく「予定の calendarId（文字）」なこと
                             observeRole(item.calendarId)
+                            // Step 55-E：写しなら、元を作ったのが自分かを調べる（Claude が書いた）
+                            val from = item.linkedFrom
+                            if (from != null) checkOriginalCreator(from)
                         }
                     }
             }
@@ -112,6 +118,16 @@ class ScheduleDetailViewModel @Inject constructor(
         }
     }
 
+
+    /** 写しの元を 1 回読んで、元を作ったのが自分かを UiState に入れる（Step 55-E。Claude が書いた） */
+    private fun checkOriginalCreator(originalId: String) {
+        if (originalId == checkedOriginalId) return
+        checkedOriginalId = originalId
+        viewModelScope.launch {
+            scheduleRepository.getItem(originalId)
+                .onSuccess { original -> _uiState.update { it.copy(isOriginalCreator = original.createdBy == uid) } }
+        }
+    }
 
     /**
      * このカレンダーでの自分の肩書きを見張り、canEdit を UiState に入れる（Step 38）。
