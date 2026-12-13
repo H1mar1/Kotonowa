@@ -1,6 +1,6 @@
 # Kotonowa（ことのわ）
 
-複数人での予定共有を見据えた、Android ネイティブのスケジュール・タスク管理アプリ。
+家族や仲間と予定・タスクを共有し、そのまま話し合える、Android ネイティブのスケジュール・タスク管理アプリ。
 
 > **名前の由来**
 > 「こと」＝ Kotlin の語感と日本語の「事」（予定・タスク）の掛詞。
@@ -28,6 +28,8 @@ Firestore セキュリティルール（[`firestore.rules`](firestore.rules)）�
 | 予定・タスクを見る | ✅ | ✅ | ✅ |
 | 予定・タスクの作成・編集・削除・完了チェック（他メンバーの分も含む） | ✅ | ✅ | ❌ |
 | メンバーの招待・ロール変更・外す | ✅ | ❌ | ❌ |
+| グループトークで話す・自分の発言を消す | ✅ | ✅ | ✅ |
+| 予定・タスクを自分の書き込めるカレンダーにも入れる（つながった予定） | ✅ | ✅ | ✅ |
 
 - **最後の砦はルール**：アプリを経由しない直接の書き込みもサーバー側で拒否する（`PERMISSION_DENIED`）
 - **画面も同じ基準で出し分け**：ViewModel が名簿を購読して `canEdit` を求め、閲覧者には「＋」「編集」「削除」を出さず、完了チェックを無効化する。オーナーがロールを変えると相手の画面もその場で切り替わる
@@ -49,20 +51,45 @@ sealed class ScheduleItem {
 - 各行にカレンダー名を表示し、その場で完了チェック・タップで詳細へ（閲覧者のカレンダーのタスクはチェック不可）
 - カレンダーごとのタスクの購読（`calendarId ==` かつ `type == "task"`。等価条件のみなので複合インデックス不要）を、ViewModel で `flatMapLatest` ＋ `combine` により 1 本の `Flow` に束ねています。招待の承認などで参加カレンダーが増減すると、購読を自動で張り直します
 
+**つながった予定** — 1 つの予定・タスクを、ほかのカレンダーにも入れられます（例：学校のカレンダーの提出物を、自分のマイカレンダーにも出す）。
+
+- 入れた先には**写し**を作り、`linkedFrom`（元の id）と `linkedCalendarId`（元のカレンダー）で元を指す。写しの id は `{元の id}_{入れ先のカレンダー id}` に固定し、同じカレンダーへの二重登録を防ぐ
+- 元を直すと Cloud Functions（`syncLinkedCopies`）が全部の写しへ書き写し、元を消すと写しも消す。タスクの完了は元と共通（写しのチェックは元を切り替える。押せるのは元で書き込める人だけ）
+- 写しの編集は元を作った人だけ。保存時に「元の予定も書き換えますか？」→ いいえならつながりを切ってふつうの予定にする
+- 元のカレンダーから外された人の写しは、関数が書き写す前に気づいて**つながりを切る**（読めなくなった予定の変更が届き続けない）
+- 写しのリマインダーは入れるときに選ぶ。元の日時が変わったり消えたりすると、関数（`refreshReminders`）が端末へ**画面に出ない合図**を送り、その予約を持つ端末だけが付け直す・取り消す。さらに鳴る直前にも予定を読み直す
+- 不採用案：1 件の予定に `calendarIds[]` を並べる方式（セキュリティルールが配列の中身ごとに権限を調べられず、読む人全員の uid を予定に持たせる必要があるため）
+
 ### 共有
 - 共有カレンダーの作成と、ホーム上部の「名前 ▼」メニューからの切り替え（マイカレンダー ⇄ 共有カレンダー）
 - メールアドレスによるメンバー招待（編集者 / 閲覧者を指定）
 - 招待の受信（▼ に赤い点で通知）と承認 / 拒否。承認は `runBatch` で「名簿の行」「部屋の `memberUids`」「招待状の状態」を同時に書き換える
 - メンバーのロール変更・メンバーを外す（オーナーのみ）
 
+### チャット
+共有カレンダーごとの**グループトーク**と、同じカレンダーのメンバーとの **DM**。閲覧者も書き込めます。
+
+- **トーク一覧**：グループと DM を 1 つに混ぜ、最後の発言の新しい順に並べる（名前・最後の発言・時刻）。並び順と一言は、Cloud Functions が部屋に写す `lastMessageText` / `lastMessageAt` で決める（発言を消すと 1 つ前に戻る）
+- **送る・消す**：自分の吹き出しの長押し → 確認 → 跡を残さず削除（相手の画面からも消える）
+- **新着のプッシュ通知**：送った本人以外へ。タップするとそのトークを直接開く（通知に部屋の id を載せ、`MainActivity` → `NavHost` へ渡す）
+- **未読の印**：トーク一覧の行と下のタブ「チャット」に赤い点。「最後に読んだ時刻」は自分の名刺 `users/{uid}.lastReadAt`（トークごとの表）に持ち、他人からは見えない
+- **予定を貼る**：📎（トーク画面）または詳細画面の［トークに貼る］から、予定・タスクのカードを一言つきで送れる。押すと詳細へ。貼れるのは読む人全員が開ける予定だけ（ルールで確認。マイカレンダーの予定は相手には「この予定は見られません」）
+- **DM**：部屋の id は 2 人の uid を小さい順に `_` でつないだもの（同じ 2 人の部屋が 1 つに決まる）。作るときだけ「同じカレンダーのメンバーか」をルールで確かめる
+- グループと DM を同じ画面・同じ窓口で扱えるよう、「どのトークか」を `sealed interface ChatRoomId`（`Group(calendarId)` / `Direct(chatId)`）で表している
+
 ### 通知
-- **ローカル通知** — 自分の予定/タスクのリマインダー（WorkManager で予約。予定の id を名前にして、編集時は置き換え・削除時は取り消し）
+- **ローカル通知** — 自分の予定/タスクのリマインダー（WorkManager で予約。予定の id を名前にして、編集時は置き換え・削除時は取り消し）。鳴る直前に予定を読み直し、消えていれば鳴らさない・後ろへずれていれば予約し直す
 - **プッシュ通知** — Firestore への書き込みをきっかけに Cloud Functions が送る
 
 | きっかけ | 送る相手 | 例 |
 |---|---|---|
 | 招待状が「返事待ち」になった | 招待された人 | 「school」に編集者として招待されました |
 | 共有カレンダーの予定・タスクの追加・編集・完了チェック | 書いた本人以外のメンバー | test さんが予定「会議」を編集しました |
+| グループトークの新しい発言 | 送った本人以外のメンバー | school ／ test さん：明日よろしく |
+| DM の新しい発言 | 相手 | test@example.com ／ 了解です |
+| リマインダーの付いた予定の日時の変更・削除 | 予約していそうな人の端末（画面には出ない合図） | — |
+
+つながった予定の写しが書き換わったときは、元のカレンダーのメンバー（元の通知をもう受け取った人）を宛先から外し、同じ通知が 2 回届かないようにしています。
 
 ```
 アプリ ──書き込み──▶ Firestore ──トリガー──▶ Cloud Functions（asia-northeast1）
@@ -78,6 +105,10 @@ sealed class ScheduleItem {
 - **カレンダーごとの ON/OFF**：設定 →「通知設定」で切り替え、`users/{uid}.mutedCalendarIds[]` に保存。Functions は送る前にこれを見て飛ばす（招待の通知は止めない）
 - 招待の受け取りは**メールアドレス確認済み**の人に限る（ルールで `request.auth.token.email_verified == true`）
 
+### プライバシー
+- `users`（名刺）は**本人だけ**が読める。招待の相手探しは Cloud Functions の `onCall`（`sendInvite`）に任せ、他人のメールアドレスや uid がアプリに渡らないようにしている。メンバー画面の名前・メールは、名簿の行に本人が写したものを表示する
+- Firestore の端末キャッシュは**メモリだけ**に置き（`memoryCacheSettings` ＋ `memoryEagerGcSettings`）、ログアウトしたあとに前の人の予定やトークが端末のファイルに残らないようにしている
+
 ---
 
 ## 技術スタック
@@ -90,7 +121,8 @@ sealed class ScheduleItem {
 | 認証 | Firebase Authentication | 複数プロバイダの管理・切り替えなど実務に近い認証フローを学べる |
 | DB | Cloud Firestore | リアルタイム同期＋セキュリティルールによる宣言的な認可設計 |
 | ローカル通知 | WorkManager / AlarmManager | 個人リマインダー用 |
-| プッシュ通知 | Firebase Cloud Messaging + Cloud Functions（2nd gen / TypeScript / Node 22） | 共有更新・招待の配信。送信はサーバー側の Firestore トリガーで行い、端末は書き込むだけ |
+| サーバー処理 | Cloud Functions（2nd gen / TypeScript / Node 22） | プッシュ通知の送信、招待（`onCall`）、トークの最後の発言の更新、つながった予定の書き写し。端末は Firestore に書き込むだけ |
+| プッシュ通知 | Firebase Cloud Messaging | 共有更新・招待・チャットの配信。data メッセージだけで送り、表示はアプリが決める |
 | 日時 | java.time | minSdk 26 のため desugaring 不要で直接利用可 |
 | 言語 / ビルド | Kotlin 2.2.10 / Gradle Kotlin DSL (AGP 9.2.1) | |
 
@@ -105,7 +137,8 @@ com.example.kotonowa/
 ├── presentation/  # Compose 画面と ViewModel
 └── di/            # Hilt モジュール
 
-functions/src/     # Cloud Functions（招待・予定の更新でプッシュ通知を送る）
+functions/src/     # Cloud Functions（通知・招待・チャットの部屋の更新・つながった予定の書き写し）
+firestore.rules    # セキュリティルール（ロール・招待・チャット・つながった予定の認可）
 ```
 
 依存の向きは `presentation → domain ← data`。ドメイン層は Android にも Firebase にも依存しません。
@@ -118,11 +151,14 @@ functions/src/     # Cloud Functions（招待・予定の更新でプッシュ�
 
 | コレクション | 構造 | 主なフィールド |
 |---|---|---|
-| `users` | トップレベル | uid, displayName, email, photoUrl, fcmTokens[], mutedCalendarIds[], createdAt |
+| `users` | トップレベル（本人だけ読める） | uid, displayName, email, photoUrl, fcmTokens[], mutedCalendarIds[], lastReadAt{}, createdAt |
 | `calendars` | トップレベル | calendarId, name, ownerUid, type, color, createdAt, memberUids[] |
-| `calendars/{id}/members` | サブコレクション | uid, role, joinedAt, invitedBy |
-| `events` | トップレベル | eventId, calendarId, type, title, startAt, endAt, dueAt, isCompleted, createdBy, updatedBy, ... |
+| `calendars/{id}/members` | サブコレクション | uid, role, joinedAt, invitedBy, displayName, email |
+| `calendars/{id}/messages` | サブコレクション | senderUid, senderName, text, attachment?（貼った予定の写し）, createdAt |
+| `events` | トップレベル | eventId, calendarId, type, title, startAt, endAt, dueAt, isCompleted, createdBy, updatedBy, reminderMinutesBefore, linkedFrom?, linkedCalendarId?, ... |
 | `invites` | トップレベル | inviteId（`{calendarId}_{小文字のメール}`）, calendarId, calendarName, invitedEmail, role, status, invitedBy, createdAt |
+| `directChats` | トップレベル | chatId（`{小さい uid}_{大きい uid}`）, memberUids[2], memberNames{}, viaCalendarId, lastMessageText, lastMessageAt |
+| `directChats/{id}/messages` | サブコレクション | グループの messages と同じ |
 
 **設計意図**
 - `events` をフラットにすることで、「所属する全カレンダーの予定を横断表示」を **1クエリ** で実現
@@ -130,6 +166,7 @@ functions/src/     # Cloud Functions（招待・予定の更新でプッシュ�
 - `calendars.memberUids[]` は「自分が入っているカレンダー一覧」を `whereArrayContains` の 1 クエリで引くための写し。名簿と必ず `runBatch` で同時に更新する
 - 招待状の id を `{calendarId}_{メール}` に固定し、ルールが住所を組み立てて「自分宛ての招待状」を直接参照できるようにしている（同じ人への再招待は上書きになる）
 - 個人カレンダーの id はユーザーの uid（`calendars` の書類を持たない）。ルールでは「id ＝ 自分の uid」で判定する
+- つながった予定は「1 件 ＝ 1 カレンダー」のまま写しを作る。読み書きの権限は写しが置かれたカレンダーのルールがそのまま効く
 
 ---
 
@@ -142,7 +179,8 @@ functions/src/     # Cloud Functions（招待・予定の更新でプッシュ�
 - [x] **Phase 2** — 個人のスケジュール/タスク管理 + ローカル通知
 - [x] **Phase 3** — 共有カレンダー + ロールベース認可
 - [x] **Phase 4** — プッシュ通知（共有更新・招待・カレンダーごとの ON/OFF）
-- [x] **追加改善** — `users` の読み取りを本人のみに制限（招待を Cloud Functions の `onCall` に移行）/ 全カレンダー横断のタスク一覧
+- [x] **Phase 5** — チャット（グループ・DM・削除・新着通知・未読の印・予定を貼る）
+- [x] **追加改善** — `users` の読み取りを本人のみに制限（招待を Cloud Functions の `onCall` に移行）/ 全カレンダー横断のタスク一覧 / Firestore キャッシュをメモリのみに / つながった予定（ほかのカレンダーにも入れる）
 
 ## 画面一覧
 
@@ -152,7 +190,8 @@ functions/src/     # Cloud Functions（招待・予定の更新でプッシュ�
 | Phase 2 | ホーム（月表示カレンダー + 選択日の一覧）/ 予定・タスク作成編集 / 詳細 / 設定 |
 | Phase 3 | カレンダーの管理（一覧）/ カレンダー作成 / メンバー管理（招待送信を含む）/ 届いた招待 |
 | Phase 4 | 通知設定（カレンダーごとの ON/OFF） |
-| 追加改善 | タスク一覧（全カレンダー横断。画面下のタブでホームと切り替え） |
+| Phase 5 | トーク一覧（グループ＋DM）/ トーク画面（予定の貼り付けを含む） |
+| 追加改善 | タスク一覧（全カレンダー横断。画面下のタブ「カレンダー ｜ タスク ｜ チャット」で切り替え） |
 
 ---
 
