@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.calendar.edit
 
+import com.example.kotonowa.presentation.calendar.LinkTarget
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
@@ -47,7 +48,7 @@ data class ScheduleEditUiState(
     val description: String = "",
     val allDay: Boolean = false,
 
-   val isLoading: Boolean=false,
+    val isLoading: Boolean=false,
     val isSaving: Boolean = false,
     val isSaved: Boolean = false,
     val errorMessage: String? = null,
@@ -75,5 +76,19 @@ data class ScheduleEditUiState(
 
     /** 開いているピッカー。null ならどれも開いていない。 */
     val pickerTarget: PickerTarget? = null,
+
+    /**
+     * Step 55-D：「ほかのカレンダーにも入れる」の候補（Claude が書いた）。
+     * 作成するときと、ふつうの予定（写しではない）を編集するときだけ並ぶ。写しの編集（55-E）では空のまま
+     */
+    val linkTargets: List<LinkTarget> = emptyList(),
+
+    /**
+     * Step 55-D：チェックが付いているカレンダーの id の集まり。保存したとき、ここにあって写しがまだ無いものに写しを作り、
+     * ここに無くて写しがあるものから写しを外す。
+     */
+    // TODO(55-D-1) 〔型〕は「文字の集まり（同じものは 1 つだけ）」、最初は空の集まり
+    //   升目の datesWithItems（Step 23）と同じ「Set」。中身が LocalDate ではなく文字（カレンダーの id）
+    val checkedLinkIds: Set<String> = emptySet(),
 
     )

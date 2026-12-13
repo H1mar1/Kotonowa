@@ -1,6 +1,7 @@
 package com.example.kotonowa.presentation.calendar.detail
 
 import com.example.kotonowa.domain.model.ChatRoomId
+import com.example.kotonowa.presentation.calendar.LinkTarget
 import java.time.Instant
 import com.example.kotonowa.domain.model.ScheduleItem
 
@@ -39,7 +40,17 @@ data class ScheduleDetailUiState(
     val isPasteDialogOpen: Boolean = false,
     val isPasteLoading: Boolean = false,
     val pasteTargets: List<PasteTarget> = emptyList(),
+
+    // Step 55-C：［ほかのカレンダーにも追加］の小窓（Claude が書いた）。開く・閉じる・読み込み中・入れ先の候補・結果の一言
+    val isCopyDialogOpen: Boolean = false,
+    val isCopyLoading: Boolean = false,
+    val copyTargets: List<LinkTarget> = emptyList(),
+    val copyMessage: String? = null,
+    // TODO(55-C-1) 写しのリマインダー（何分前か、または「なし」）。最初は「なし」
+    //   作成画面の ScheduleEditUiState の reminderMinutesBefore と同じ〔型〕・同じ既定値
+    val copyReminder: Int? = null,
 )
+
 
 /**
  * ［トークに貼る］の貼る先 1 つ（Step 53-G。Claude が書いた）。トーク一覧の行（ChatListRow）を小さくしたもの。

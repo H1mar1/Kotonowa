@@ -23,6 +23,15 @@ sealed class ScheduleItem {
     abstract val updatedAt: Instant
 
     /**
+     * Step 55：ほかのカレンダーに入れた「写し」なら、元の予定の id（ふつうの予定なら null）。
+     * 元が直されると、サーバーの関数がこの印を頼りに写しへ書き写す。
+     */
+    abstract val linkedFrom: String?
+
+    /** Step 55：写しなら、元の予定が入っているカレンダーの id（ふつうの予定なら null）。完了を押せるか（元で書き込めるか）を調べるのに使う */
+    abstract val linkedCalendarId: String?
+
+    /**
      * 予定。開始と終了の時刻を持つ。
      */
     data class Event(
@@ -38,6 +47,11 @@ sealed class ScheduleItem {
         val startAt: Instant,
         val endAt: Instant,
         val allDay: Boolean,
+
+        // Step 55：写しの印（Claude が書いた。下の Task のお手本）。既定値 null ＝ ふつうの予定。
+        //   既定値があるので、今までの Event(…) の呼び出し（作成画面・Preview など）は書き換えなくてよい
+        override val linkedFrom: String? = null,
+        override val linkedCalendarId: String? = null,
 
 
         ) : ScheduleItem()
@@ -58,5 +72,58 @@ sealed class ScheduleItem {
         val dueAt: Instant,
         val isCompleted: Boolean,
 
+        // TODO(55-A-1) 写しの印 2 つ。すぐ上の Event に Claude が書いた 2 行と同じ（override・? 付きの文字・既定値 null）
+        override val linkedFrom: String? = null,
+        override val linkedCalendarId: String? = null,
+
         ) : ScheduleItem()
+}
+
+/**
+ * 写しの id（Step 55）。「元の id」_「入れ先のカレンダー id」。
+ * 決め打ちにしておくと、同じカレンダーに 2 回入れても写しが 2 つにならず、
+ * 「このカレンダーにもう入っているか」は、この id を 1 回読めば分かる（要件定義書「つながった予定」）。
+ */
+fun linkedCopyId(originalId: String, destCalendarId: String): String = "${originalId}_$destCalendarId"
+
+/**
+ * この予定から、入れ先のカレンダーに置く写しを作る（Step 55）。
+ *
+ * 写しから入れた場合も、つながる先は**元**にする（写しの写しを作らない）。だから印は
+ * 「自分が写しなら、自分の印（元）をそのまま／ふつうの予定なら、自分自身」を指す。
+ *
+ * @param destCalendarId 入れ先のカレンダー
+ * @param myUid 入れた人（写しの createdBy）
+ * @param reminderMinutesBefore 写しのリマインダー（入れるときに選ぶ。元からは写さない）
+ */
+fun ScheduleItem.toLinkedCopy(destCalendarId: String, myUid: String, reminderMinutesBefore: Int?): ScheduleItem {
+    // TODO(55-A-4) 元の id：自分が写しなら印の linkedFrom、そうでなければ自分の id（「〜が無ければ」は ?:。§1 の ?: ）
+    //   お手本は 33-C の calendarId = calendar?.id ?: uid（左が null なら右）
+    val originalId = linkedFrom ?: id
+    // 元のカレンダー：上と同じ考え方（Claude が書いた。55-A-4 のお手本）
+    val originalCalendarId = linkedCalendarId ?: calendarId
+    val now = Instant.now()
+
+    return when (this) {
+        // copy()（grammar §7-㉗）で、書いた項目だけ入れ替えた新しい予定を作る。題名・日時・メモはそのまま
+        is ScheduleItem.Event -> copy(
+            id = linkedCopyId(originalId, destCalendarId),
+            calendarId = destCalendarId,
+            createdBy = myUid,
+            reminderMinutesBefore = reminderMinutesBefore,
+            updatedAt = now,
+            linkedFrom = originalId,
+            linkedCalendarId = originalCalendarId,
+        )
+        // TODO(55-A-5) タスクの枝。すぐ上の Event の枝と同じ 7 行（Task の copy() にも同じ名前の項目がある）
+        is ScheduleItem.Task -> copy(
+            id = linkedCopyId(originalId, destCalendarId),
+            calendarId = destCalendarId,
+            createdBy = myUid,
+            reminderMinutesBefore = reminderMinutesBefore,
+            updatedAt = now,
+            linkedFrom = originalId,
+            linkedCalendarId = originalCalendarId,
+        )
+    }
 }

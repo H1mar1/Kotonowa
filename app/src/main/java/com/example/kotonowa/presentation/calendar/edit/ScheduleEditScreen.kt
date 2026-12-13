@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
@@ -91,6 +92,8 @@ fun ScheduleEditScreen(
         onReminderChange = viewModel::onReminderChange,
         onReminderMenuOpen = viewModel::onReminderMenuOpen,
         onReminderMenuDismiss = viewModel::onReminderMenuDismiss,
+        // TODO(55-D-6) チェックが押されたら：頭脳の onLinkTargetToggle を、見た目係にそのまま手渡す（すぐ上の行と同じ形）
+        onLinkTargetToggle = viewModel::onLinkTargetToggle,
         onPickerDismiss = viewModel::onPickerDismiss,
         onSaveClick = viewModel::save,
         onNavigateBack = onNavigateBack,
@@ -124,6 +127,7 @@ private fun ScheduleEditContent(
     onDueDateChange: (LocalDate) -> Unit,
     onDueTimeChange: (LocalTime) -> Unit,
     onReminderChange: (Int?) -> Unit,
+    onLinkTargetToggle: (String) -> Unit,
     onReminderMenuOpen: () -> Unit,
     onReminderMenuDismiss: () -> Unit,
     onPickerDismiss: () -> Unit,
@@ -249,6 +253,26 @@ private fun ScheduleEditContent(
                     onClick = { onReminderChange(30) },
                 )
             }
+        }
+
+        // Step 55-D：ほかのカレンダーにも入れる（候補が無ければ出さない。Claude が骨組みを書いた）
+        if (uiState.linkTargets.isNotEmpty()) {
+            Text("ほかのカレンダーにも入れる", style = MaterialTheme.typography.labelLarge)
+            uiState.linkTargets.forEach { target ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        // TODO(55-D-5) チェックが付いているか：このカレンダーの id（target.calendarId）が、状態の checkedLinkIds の中にあるか（in）
+                        checked = target.calendarId in uiState.checkedLinkIds,
+                        onCheckedChange = { onLinkTargetToggle(target.calendarId) },
+                    )
+                    Text(target.name)
+                }
+            }
+            Text(
+                "入れた先にはリマインダーは付きません（付けるときは詳細画面の［ほかのカレンダーにも追加］から）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         val message = uiState.errorMessage
@@ -477,6 +501,7 @@ private fun ScheduleEditContentPreview() {
             onDueDateChange = {},
             onDueTimeChange = {},
             onReminderChange = {},
+            onLinkTargetToggle = {},
             onReminderMenuOpen = {},
             onReminderMenuDismiss = {},
             onPickerDismiss = {},

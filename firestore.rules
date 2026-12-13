@@ -157,9 +157,49 @@ service cloud.firestore {
     // ---- events（Step 33-F / 37） ----
 
     match /events/{eventId} {
+      // ---- Step 55：つながった予定（写し）----
+      // 写しには「元はこれ」の印 linkedFrom（元の予定の id）と linkedCalendarId（元のカレンダー）が付く。ふつうの予定は印が無いか null
+
+      // 予定の書類の住所
+      function eventPath(id) {
+        return /databases/$(database)/documents/events/$(id);
+      }
+
+      // 作るときの印の決まり
+      function isValidLinkOnCreate() {
+        let d = request.resource.data;
+        let from = d.get('linkedFrom', null);
+        return (from == null && d.get('linkedCalendarId', null) == null)       // ふつうの予定
+          || (from is string                                                  // 写し
+            && eventId == from + '_' + d.calendarId                           // id は「元の id」_「入れ先」（二重に入らない）
+            && exists(eventPath(from))                                        // 元がある
+            && get(eventPath(from)).data.get('linkedFrom', null) == null      // 元は写しではない（写しの写しを作らない）
+            && d.linkedCalendarId == get(eventPath(from)).data.calendarId     // 元のカレンダーの印が本物
+            && d.calendarId != d.linkedCalendarId                             // 元と同じカレンダーには入れない
+            && isMember(d.linkedCalendarId));                                 // 元を読める人だけ（閲覧者でもよい）
+      }
+
+      // 写しを直してよいのは、元を作った人だけ（要件定義書「つながった予定」）
+      function isOriginalCreator(from) {
+        return get(eventPath(from)).data.createdBy == request.auth.uid;
+      }
+
+      // 書き換えるときの印の決まり
+      function isValidLinkOnUpdate() {
+        let before = resource.data.get('linkedFrom', null);
+        let after = request.resource.data.get('linkedFrom', null);
+        let afterCalendar = request.resource.data.get('linkedCalendarId', null);
+        return (before == null && after == null && afterCalendar == null)        // ふつうの予定のまま（印を後から付けさせない）
+          || (before != null && isOriginalCreator(before)
+            && ((after == before && afterCalendar == resource.data.linkedCalendarId)   // つながったまま（リマインダーなど）
+              || (after == null && afterCalendar == null)));                         // つながりを切る（「元も書き換えますか？」→ いいえ）
+      }
+
       // 見るのはメンバー全員（閲覧者も）
+      // Step 55-C：まだ無い書類（resource == null）を 1 件読むのは許す。「この写しはもう入っているか」を写しの id で確かめるため。
+      //   無い書類を読んでも中身は何も分からない（「無い」と分かるだけ）。一覧の読み取りでは resource が null になることは無い
       allow read: if request.auth != null
-        && isMember(resource.data.calendarId);
+        && (resource == null || isMember(resource.data.calendarId));
 
       // 書き換えはオーナーと編集者だけ（閲覧者は読むだけ。Step 37）
       allow delete: if request.auth != null
@@ -169,13 +209,16 @@ service cloud.firestore {
       allow create: if request.auth != null
         && canEdit(request.resource.data.calendarId)
         && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.updatedBy == request.auth.uid;
+        && request.resource.data.updatedBy == request.auth.uid
+        && isValidLinkOnCreate();
 
       allow update: if request.auth != null
         && canEdit(resource.data.calendarId)
         && request.resource.data.calendarId == resource.data.calendarId
         && request.resource.data.createdBy == resource.data.createdBy
-        && request.resource.data.updatedBy == request.auth.uid;
+        && request.resource.data.updatedBy == request.auth.uid
+        && isValidLinkOnUpdate();
+      // delete は今までどおり（写しを消す＝そのカレンダーから外す。元を消すと写しは関数が消す）
     }
 
     // ---- calendars（Step 31 / 32 / 34 / 36） ----

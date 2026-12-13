@@ -4,10 +4,14 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.kotonowa.domain.model.ScheduleItem
+import com.example.kotonowa.domain.model.linkedCopyId
+import com.example.kotonowa.domain.model.toLinkedCopy
 import com.example.kotonowa.domain.repository.AuthRepository
+import com.example.kotonowa.domain.repository.CalendarRepository
 import com.example.kotonowa.domain.repository.ReminderScheduler
 import com.example.kotonowa.domain.repository.ScheduleRepository
 import com.example.kotonowa.domain.repository.SelectedCalendarRepository
+import com.example.kotonowa.presentation.calendar.findLinkTargets
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +44,7 @@ class ScheduleEditViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val reminderScheduler: ReminderScheduler,
     private val selectedCalendarRepository: SelectedCalendarRepository, // 選択中のカレンダーの掲示板（Step 33-A）
+    private val calendarRepository: CalendarRepository, // 入れられるカレンダーを集める（Step 55-D。Claude が足した）
 ) : ViewModel() {
 
 
@@ -60,6 +65,42 @@ class ScheduleEditViewModel @Inject constructor(
     init {
         if (itemId != null) {
             load(itemId)
+        } else {
+            // Step 55-D：作成するとき。置き場所は掲示板のカレンダー（無ければマイカレンダー）。まだ保存していないので、どれも「入っていない」
+            val myUid = uid
+            if (myUid != null) loadLinkTargets(null, selectedCalendarRepository.selected.value?.id ?: myUid)
+        }
+    }
+
+    /**
+     * 「ほかのカレンダーにも入れる」の候補を読む（Step 55-D。Claude が書いた）。
+     * もう入っているものには、最初からチェックを付けておく（外すと、保存したときに写しを外す）
+     */
+    private fun loadLinkTargets(originalId: String?, originalCalendarId: String) {
+        val myUid = uid ?: return
+        viewModelScope.launch {
+            val targets = runCatching {
+                findLinkTargets(calendarRepository, scheduleRepository, myUid, originalId, originalCalendarId)
+            }.getOrDefault(emptyList())   // 読めなくても予定の作成・編集はできるので、欄を出さないだけ
+            _uiState.update { state ->
+                state.copy(
+                    linkTargets = targets,
+                    checkedLinkIds = targets.filter { target -> target.alreadyLinked }.map { target -> target.calendarId }.toSet(),
+                )
+            }
+        }
+    }
+
+    /** 「ほかのカレンダーにも入れる」のチェックが押された（Step 55-D） */
+    fun onLinkTargetToggle(calendarId: String) {
+        _uiState.update { state ->
+            // TODO(55-D-2) チェックを反転した集まりを作る：今の集まり（state.checkedLinkIds）に calendarId が
+            //   入っていれば（in。§4-(93)）取り除き（集まり - 1 つ）、入っていなければ足す（集まり + 1 つ）。if を答えを返す式として使う（§5-㊳）
+            //   〔集まり〕+ 〔1 つ〕／〔集まり〕-〔1 つ〕は、1 つ増えた・減った新しい集まりを作る（§4-(153) の「並び + 並び」の仲間）
+            state.copy(
+                checkedLinkIds = if (calendarId in state.checkedLinkIds) state.checkedLinkIds - calendarId
+                else state.checkedLinkIds + calendarId
+            )
         }
     }
 
@@ -70,6 +111,8 @@ class ScheduleEditViewModel @Inject constructor(
                 .onSuccess { item ->
                     originalItem = item
                     val zone = ZoneId.systemDefault()
+                    // Step 55-D：ふつうの予定（写しではない）の編集なら、入れ先の候補と、もう入っているかを読む（Claude が書いた）
+                    if (item.linkedFrom == null) loadLinkTargets(item.id, item.calendarId)
 
                     _uiState.update {
                         when (item) {
@@ -274,6 +317,8 @@ class ScheduleEditViewModel @Inject constructor(
                     // 編集時は ExistingWorkPolicy.REPLACE で古い予約が置き換わり、
                     // 「通知なし」に変えた場合は schedule() の中で取り消される（grammar §8-(106)）。
                     reminderScheduler.schedule(item)
+                    // Step 55-D：元を保存できてから、写しを作る・外す（元が無いと、写しの作成はルールに断られる）
+                    syncLinks(item, myUid, state)
                     _uiState.update {
                         it.copy(isSaving = false, isSaved = true)
                     }
@@ -287,6 +332,26 @@ class ScheduleEditViewModel @Inject constructor(
                         )
                     }
                 }
+        }
+    }
+    /**
+     * 「ほかのカレンダーにも入れる」のチェックどおりに、写しを作る・外す（Step 55-D）。
+     * 作成画面から入れた写しにはリマインダーを付けない（元に付けたリマインダーと 2 回鳴らないため。付けたいときは詳細画面の小窓から）。
+     * 写しの作成・削除に失敗しても、元の保存は済んでいるので画面は閉じる（あとで詳細画面から入れ直せる）
+     */
+    private suspend fun syncLinks(item: ScheduleItem, myUid: String, state: ScheduleEditUiState) {
+        for (target in state.linkTargets) {
+            val checked = target.calendarId in state.checkedLinkIds
+            // TODO(55-D-3) 写しを作る条件：チェックが付いている（checked）「かつ」まだ入っていない（target.alreadyLinked ではない）
+            if (checked && !target.alreadyLinked) {
+                scheduleRepository.addItem(item.toLinkedCopy(target.calendarId, myUid, null))
+            }
+            // TODO(55-D-4) 写しを外す条件：チェックが付いていない「かつ」もう入っている（55-D-3 の逆）
+            if (!checked && target.alreadyLinked) {
+                val copyId = linkedCopyId(item.id, target.calendarId)
+                scheduleRepository.deleteItem(copyId)
+                reminderScheduler.cancel(copyId)   // 写しのリマインダーも取り消す（Step 26 の削除と同じ）
+            }
         }
     }
 }

@@ -23,6 +23,10 @@ private const val COLLECTION_EVENTS = "events"
  */
 private const val FIELD_UPDATED_BY = "updatedBy"
 
+// Step 55：写しの印の名札（ルール・関数と同じ綴り）
+private const val FIELD_LINKED_FROM = "linkedFrom"
+private const val FIELD_LINKED_CALENDAR_ID = "linkedCalendarId"
+
 /**
  * `ScheduleRepository` の約束を Cloud Firestore で実際に果たすクラス。
  *
@@ -208,7 +212,11 @@ private fun ScheduleItem.toMap(): Map<String, Any?> {
         "description" to description,
         "createdBy" to createdBy,
         "reminderMinutesBefore" to reminderMinutesBefore,
-        "updatedAt" to Date.from(updatedAt)
+        "updatedAt" to Date.from(updatedAt),
+        // Step 55：写しの印。ふつうの予定は null のまま保存する（「印が無い」＝ふつうの予定。ルール・関数もそう読む）
+        FIELD_LINKED_FROM to linkedFrom,
+        // TODO(55-A-2) 元のカレンダーの印。すぐ上の 1 行と同じ形（名札は FIELD_LINKED_CALENDAR_ID、値は linkedCalendarId）
+        FIELD_LINKED_CALENDAR_ID to linkedCalendarId,
     )
 
 
@@ -251,6 +259,10 @@ private fun DocumentSnapshot.toScheduleItem(): ScheduleItem {
     val reminderMinutesBefore = getLong("reminderMinutesBefore")?.toInt()
     val updatedAt = getDate("updatedAt")?.toInstant()
         ?: throw IllegalStateException("updatedAtが入っていません")
+    // Step 55：写しの印。ふつうの予定（Step 55 より前の書類も）には無いので、無ければ null のまま（throw しない。description と同じ）
+    val linkedFrom = getString(FIELD_LINKED_FROM)
+    // TODO(55-A-3) 元のカレンダーの印も同じく読む（すぐ上の 1 行と同じ形）
+    val linkedCalendarId = getString(FIELD_LINKED_CALENDAR_ID)
 
     return when (getString("type")) {
         "event" -> ScheduleItem.Event(
@@ -266,6 +278,8 @@ private fun DocumentSnapshot.toScheduleItem(): ScheduleItem {
             endAt = getDate("endAt")?.toInstant()
                 ?: throw IllegalStateException("endAtが入っていません"),
             allDay = getBoolean("allDay") ?: throw IllegalStateException("allDayが入っていません"),
+            linkedFrom = linkedFrom,
+            linkedCalendarId = linkedCalendarId,
 
             )
 
@@ -281,6 +295,8 @@ private fun DocumentSnapshot.toScheduleItem(): ScheduleItem {
                 ?: throw IllegalStateException("dueAtが入っていません"),
             isCompleted = getBoolean("isCompleted")
                 ?: throw IllegalStateException("isCompletedが入っていません"),
+            linkedFrom = linkedFrom,
+            linkedCalendarId = linkedCalendarId,
         )
 
         else -> throw IllegalStateException("typeが不正です")
