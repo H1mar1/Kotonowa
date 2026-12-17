@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.navigation
 
+import com.example.kotonowa.presentation.calendarlist.settings.CalendarSettingsScreen
 import com.example.kotonowa.presentation.settings.profile.ProfileScreen
 import java.time.LocalDate
 import com.example.kotonowa.domain.model.ChatRoomId
@@ -74,6 +75,12 @@ object Routes {
 
     // TODO(34-B-1) 誰の：この関数の ／ 何をする：受け取った id を住所の文字に差し込む（§6-㉖）
     fun calendarMembers(calendarId: String) = "calendar_members/$calendarId"
+
+    // Step 59：グループの設定画面の住所。どのカレンダーかを id で受け取る
+    // TODO(59-C-4) すぐ上の CALENDAR_MEMBERS / calendarMembers と同じ形の 2 行。
+    //   名前は CALENDAR_SETTINGS と calendarSettings、中身の文字は "calendar_settings/…"（{ } の中の名前は calendarId。CalendarSettingsViewModel が受け取る綴り）
+    const val CALENDAR_SETTINGS = "calendar_settings/{calendarId}"
+    fun calendarSettings(calendarId: String) = "calendar_settings/$calendarId"
 
     // Step 36-F: 届いた招待の一覧画面の住所。id は要らない（自分宛ての招待は頭脳がログイン情報から探す）
     // TODO(36-F-1) CALENDAR_CREATE と同じ形。名前は INVITES、中身の文字は "invites"
@@ -475,12 +482,28 @@ fun KotonowaNavHost(
                 // TODO(34-D-7) 穴の名前と、中身が文字であること。名前は 34-B-1 の { } の中と同じ綴り
                 navArgument("calendarId") { type = NavType.StringType },
             ),
-        ) {
+        ) { backStackEntry ->
+            // Step 59：この画面の住所の {calendarId}。グループの設定画面へ同じ id を渡すために読む（Claude が書いた）
+            val calendarId = backStackEntry.arguments?.getString("calendarId").orEmpty()
             MemberListScreen(
                 onNavigateBack = { navController.popBackStack() },
+                // TODO(59-C-5) ［編集］が押されたら：誰の：地図の係の ／ 何をする：calendarId を差し込んだグループの設定の住所へ行く
+                //   お手本：すぐ下の onOpenDm = { id -> navController.navigate(Routes.dmRoom(id)) }（引数は無いので { } の中だけ）
+                onEditGroup = { navController.navigate(Routes.calendarSettings(calendarId)) },
                 // TODO(51-G-11) 誰の：地図の係の ／ 何をする：受け取った id を差し込んだ DM の住所へ行く
                 //   お手本はチャット一覧の onRoomClick = { id -> navController.navigate(Routes.chatRoom(id)) }。住所の係を 51-F-2 の dmRoom に変える
                 onOpenDm = { id -> navController.navigate(Routes.dmRoom(id)) },
+            )
+        }
+
+        // Step 59：グループの設定画面。戻る・保存できた、のどちらもメンバー画面へ戻る（Claude が書いた）
+        composable(
+            route = Routes.CALENDAR_SETTINGS,
+            arguments = listOf(navArgument("calendarId") { type = NavType.StringType }),
+        ) {
+            CalendarSettingsScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onSaved = { navController.popBackStack() },
             )
         }
 

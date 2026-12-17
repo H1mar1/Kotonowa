@@ -21,9 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -45,6 +43,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.kotonowa.presentation.calendarlist.create.CALENDAR_COLORS
 import com.example.kotonowa.presentation.common.AvatarIcon
+import com.example.kotonowa.presentation.common.IconPicker
 import com.example.kotonowa.presentation.common.loadSquareJpeg
 import kotlinx.coroutines.launch
 
@@ -137,25 +136,13 @@ private fun ProfileContent(
                 size = 96.dp,
             )
             Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = onPickPhoto) { Text("写真を選ぶ") }
-
-            Spacer(Modifier.height(16.dp))
-            Text("または絵文字", style = MaterialTheme.typography.titleSmall, modifier = Modifier.fillMaxWidth())
-            // 絵文字の候補を 5 個ずつ 2 段に並べる
-            ICON_EMOJIS.chunked(5).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { emoji ->
-                        FilterChip(
-                            // 写真を出しているときは、どの絵文字も選ばれていない扱い
-                            selected = uiState.shownPhoto == null && uiState.iconEmoji == emoji,
-                            // TODO(58-C-9) 押されたら：絵文字を選んだ呼び鈴〔呼び鈴〕onEmojiSelect を、この emoji〔箱〕を渡して鳴らす
-                            //   { } で包むのを忘れずに（包まないと描いた瞬間に鳴る。35-E の ⚠️）
-                            onClick = { onEmojiSelect(emoji) },
-                            label = { Text(emoji) },
-                        )
-                    }
-                }
-            }
+            // 写真のボタンと絵文字の候補（Step 59 で共通の部品 IconPicker に切り出した）
+            IconPicker(
+                selectedEmoji = uiState.iconEmoji,
+                showingPhoto = uiState.shownPhoto != null,
+                onPickPhoto = onPickPhoto,
+                onEmojiSelect = onEmojiSelect,
+            )
 
             Spacer(Modifier.height(12.dp))
             Text("背景の色（絵文字・頭文字のとき）", style = MaterialTheme.typography.titleSmall, modifier = Modifier.fillMaxWidth())

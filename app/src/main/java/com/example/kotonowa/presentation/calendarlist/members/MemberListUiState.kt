@@ -31,6 +31,15 @@ data class MemberListUiState(
     // TODO(34-C-1) 開いた瞬間に名簿の読み込みが始まる。最初は読み込み中か？（Step 18-B / 31 と同じ考え方）
     val isLoading: Boolean = true,
 
+    // Step 59：画面の上に出すグループ（＝このカレンダー）の名前とアイコン（Claude が書いた）
+    val groupName: String = "",
+    val groupColor: String? = null,
+    val groupPhotoUrl: String? = null,
+    val groupIconEmoji: String? = null,
+
+    // Step 59：グループの名前・アイコンを変えてよいか（オーナーか編集者）。［編集］を出す条件
+    val canEditGroup: Boolean = false,
+
     val errorMessage: String? = null,
 
     // ---- 35-D-2：招待の入力欄 ----------------------------------------------

@@ -24,6 +24,11 @@ data class Calendar(
     val type: CalendarType,
     val color: String,
     val createdAt: Instant,
+    // Step 59：グループのアイコン。写真の場所（Storage の URL）と絵文字。背景はカレンダーの色（color）を使う。
+    //   既定値 null にしておくと、今までの Calendar(…) の書き方（作成画面・Preview など）を変えずに済む
+    // TODO(59-A-1) photoUrl と iconEmoji を足す。どちらも「無いこともある文字」で既定値は null（58-B-1 の User と同じ形）
+    val photoUrl: String? = null,
+    val iconEmoji: String? = null,
 )
 
 /**
