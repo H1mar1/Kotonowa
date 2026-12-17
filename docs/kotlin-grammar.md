@@ -762,6 +762,41 @@ override fun onMessageReceived(message: RemoteMessage) {
 逆に `scope.launch` にすると、`onMessageReceived` から戻った直後に Firebase が係を片付け（`onDestroy` → `scope.cancel()`）、
 予約の付け直しが途中で止められることがある。だから「終わってから戻る」にする。
 
+### (170) 重い作業を裏の作業場でする `withContext(Dispatchers.IO) { … }`（2026-12-18、Step 58-C で追記）
+
+```kotlin
+suspend fun loadSquareJpeg(context: Context, uri: Uri, size: Int = 256): ByteArray = withContext(Dispatchers.IO) {
+    …写真を読む・切り抜く・縮める…
+    out.toByteArray()          // { } の最後の値が答えになる
+}
+```
+
+| 部品 | 意味 |
+|---|---|
+| `withContext(作業場) { … }` | `{ }` の中だけ別の作業場で動かし、終わるまで待って、最後の値を答えにする（`suspend` の中でだけ使える） |
+| `Dispatchers.IO` | ファイル・通信・画像の読み書きなど、**待ち時間や重い処理**のための裏の作業場（§8-(138) でも使った） |
+
+画面の作業場（メインスレッド）で写真を縮めると、その間アプリが固まる。`launch` は「頼んで先へ進む」、`withContext` は「別の場所でやって、答えを持って帰ってくる」。
+
+### (172) 流れてくる管を「今の値を持つ箱」にする `.stateIn(…)`（2026-12-18、Step 58-D で追記）
+
+```kotlin
+val profile: StateFlow<User?> = profileRepository.observeMyProfile(uid)
+    .catch { emit(null) }                                           // 失敗したら null を流して止まる
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+```
+
+| 部品 | 意味 |
+|---|---|
+| `.stateIn(場所, いつ動くか, 最初の値)` | ふつうの `Flow`（管）を `StateFlow`（今の値をいつも持っている箱。§2-(58)）に変える。画面は `collectAsStateWithLifecycle()` でそのまま読める |
+| `viewModelScope` | 見張りを動かす場所。頭脳が捨てられたら見張りも止まる |
+| `SharingStarted.WhileSubscribed(5_000)` | 画面が見ている間だけ見張る。画面が消えても 5 秒は続ける（画面を回転したときに見張り直さないため） |
+| `null`（3 つ目） | 最初の 1 回が届くまでの値 |
+| `.catch { emit(null) }` | 管が失敗で閉じたとき、代わりに `null` を流す（ログアウトの瞬間の `PERMISSION_DENIED` で落ちないように） |
+
+今までは `init` で `launch { collect { _uiState.update { … } } }` と書いていた（Step 16-C など）。
+**見張った値をそのまま 1 つ出すだけ**なら、`stateIn` の 1 行で同じことができる。ほかの箱と組み合わせて UiState を作るときは今までの形を使う。
+
 ## §3 Compose 特有
 
 ### ⑪ `remember` 系 — 作り直しを防ぐ
@@ -1711,6 +1746,26 @@ navArgument("attachItemId") {
 - 今までの `navigate(Routes.chatRoom(id))` は、引数の既定値（`= null`）のおかげで 1 文字も変えずに動く
 - 頭脳は `savedStateHandle["attachItemId"]` で受け取る。付いていなければ `null`（§4-(87) の「無いのはバグではない」側。`checkNotNull` は使わない）
 - ⚠️ `{ }` の中の名前は、`navArgument("…")` と `savedStateHandle["…"]` の 3 か所で同じ綴りにする（49-F で踏んだところ）
+
+### (169) インターネットの画像を出す `AsyncImage`（Coil）（2026-12-18、Step 58-C で追記）
+
+```kotlin
+AsyncImage(
+    model = photo,                       // URL の文字・ByteArray など
+    contentDescription = null,
+    contentScale = ContentScale.Crop,    // 枠に合わせて真ん中を切り抜く
+    modifier = Modifier.fillMaxSize(),
+)
+```
+
+| 部品 | 意味 |
+|---|---|
+| Coil（コイル） | 画像を読み込んで出す部品集（`io.coil-kt.coil3`）。読み込み中・失敗・端末への一時保存を代わりにやってくれる |
+| `model` | 何を出すか。Storage の URL（文字）でも、選んだばかりの写真の中身（`ByteArray`）でもよい |
+| `contentScale = ContentScale.Crop` | 縦長・横長の写真を、ゆがめずに枠いっぱいに切り抜く |
+| `coil-network-okhttp` | インターネットから取ってくる係。これを入れないと URL の画像が出ない（エラーも出ず真っ白） |
+
+`Image(…)` はアプリに入っている絵（`painterResource`）を出す部品で、ネットの画像は出せない。だから Coil を使う。
 
 ## §4 その他
 
@@ -4523,6 +4578,44 @@ return infos.any { info -> !info.state.isFinished }    // まだ終わってい�
 **Step 56 で使う理由。** 関数からの「付け直して」の合図は、予定を作った人・書いた人の**全端末**に届く。
 その予定の予約を持っていない端末まで予約を作ると、鳴るはずのない端末で鳴ってしまうので、
 「この端末に予約が残っているときだけ」付け直す。
+
+### (168) プロフィールと写真の倉庫 — `userProfileChangeRequest { }` ／ `getIdToken(true)` ／ Storage の `putBytes` ・ `downloadUrl` ・ `delete`（2026-12-14、Step 58-B で追記）
+
+```kotlin
+me.updateProfile(userProfileChangeRequest { displayName = name }).await()   // 通行証の名前を書き換える依頼
+me.getIdToken(true).await()                                                 // 通行証を作り直してもらう
+
+val ref = storage.reference.child("users/${me.uid}/avatar.jpg")            // 倉庫の中の住所
+ref.putBytes(jpeg, storageMetadata { contentType = "image/jpeg" }).await()  // 置く（種類は画像と名乗る）
+val url = ref.downloadUrl.await()                                           // 置いた写真の URL（Uri）
+ref.delete().await()                                                        // 消す
+```
+
+| 部品 | 意味 |
+|---|---|
+| `userProfileChangeRequest { … }` | 「名前（`displayName`）・写真（`photoUri`）をこう変えて」という**依頼書**を `{ }` の中で組み立てる（§4-(162) の `firestoreSettings { }` と同じ形） |
+| `me.updateProfile(依頼書)` | ログインの通行証（Firebase Auth）に依頼書を出す。書かなかった項目は変わらない |
+| `getIdToken(true)` | 通行証（ID トークン）を**作り直して**もらう。ルールの `request.auth.token.name` は通行証に焼き込まれた名前なので、作り直さないと古い名前のまま（Step 39 の `email_verified` と同じ理由） |
+| `storage.reference.child("…")` | 倉庫（Firebase Storage）の中の住所。Firestore の `collection(…).document(…)` にあたる |
+| `putBytes(中身, 名札)` | ファイルの中身（`ByteArray`）を置く。`storageMetadata { contentType = … }` で「画像です」と名乗る |
+| `downloadUrl` | 置いたファイルを取ってくるための URL。画面（Coil）はこの URL から写真を読む |
+| `delete()` | 置いたファイルを消す。無いファイルを消そうとすると失敗する |
+
+**なぜ 3 か所に書くのか。** 写真本体は倉庫に、写真の場所（URL）は名刺（Firestore）と通行証（Auth）に書く。
+名刺は画面と Cloud Functions が読む元、通行証はルールが照合する元。ずれると「名簿の行の名前がルールに断られる」などが起きる。
+
+### (171) 写真を 1 枚選んでもらう `ActivityResultContracts.PickVisualMedia()`（2026-12-18、Step 58-C で追記）
+
+```kotlin
+val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    if (uri != null) { … }               // 選ばれた写真の住所（Uri）。やめたら null
+}
+pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+```
+
+呼び出し口の作り方は §8-(101)（通知の許可を尋ねる）と同じで、頼む中身（契約）が「写真を選ぶ」に変わっただけ。
+Android の**写真ピッカー**が開くので、アプリは「写真を読む許可」を求めなくてよい（選ばれた 1 枚だけ読める）。
+`ImageOnly` で動画を候補から外す。
 
 ## 追記のしかた（Claude 向け）
 

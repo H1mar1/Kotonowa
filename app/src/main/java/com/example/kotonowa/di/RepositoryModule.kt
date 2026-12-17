@@ -1,5 +1,7 @@
 package com.example.kotonowa.di
 
+import com.example.kotonowa.data.repository.ProfileRepositoryImpl
+import com.example.kotonowa.domain.repository.ProfileRepository
 import com.example.kotonowa.data.local.ReminderSchedulerImpl
 import com.example.kotonowa.data.local.SelectedCalendarRepositoryImpl
 import com.example.kotonowa.data.repository.AuthRepositoryImpl
@@ -96,4 +98,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract  fun bindChatReadRepository(impl: ChatReadRepositoryImpl): ChatReadRepository
+
+    // TODO(58-B-7) Step 58：プロフィールの窓口（約束 ProfileRepository）に、実装 ProfileRepositoryImpl を結びつける
+    //   すぐ上の 3 行と同じ形。関数の名前は bindProfileRepository
+    @Binds
+    @Singleton
+    abstract fun bindProfileRepository(impl: ProfileRepositoryImpl):ProfileRepository
 }

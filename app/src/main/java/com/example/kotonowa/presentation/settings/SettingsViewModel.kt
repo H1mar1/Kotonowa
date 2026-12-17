@@ -1,5 +1,11 @@
 package com.example.kotonowa.presentation.settings
 
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import com.example.kotonowa.domain.repository.ProfileRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.kotonowa.domain.model.User
@@ -22,11 +28,20 @@ class SettingsViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val selectedCalendarRepository: SelectedCalendarRepository, // 選択中のカレンダーの掲示板（Step 33-A）
     private val pushTokenRepository: PushTokenRepository, // プッシュ通知の宛先の登録係（Step 41）
+    profileRepository: ProfileRepository, // プロフィールの窓口（Step 58）。下の profile を作るときだけ使うので private val は付けない
 ) : ViewModel() {
 
     /** ログイン中のユーザー。ログインしていなければ null。 */
 
     val user: User? = authRepository.currentUser
+
+    /**
+     * Step 58：自分の名刺（名前・アイコン）を見張る。プロフィール画面で保存して戻ってきたとき、ここが自動で新しくなる。
+     * stateIn は「流れてくる管を、今の値を持つ StateFlow に変える」係（grammar §2-(172)。Claude が書いた）
+     */
+    val profile: StateFlow<User?> = (user?.uid?.let { profileRepository.observeMyProfile(it) } ?: flowOf(null))
+        .catch { emit(null) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** ログアウトの途中か（二度押し防止。画面に出さないので UiState ではなくただの var）。 */
     private var isLoggingOut = false
