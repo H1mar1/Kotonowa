@@ -1,0 +1,34 @@
+rules_version = '2';
+
+// Firebase Storage（写真の倉庫）のセキュリティルール（Step 58）。
+// Firestore のルールと同じく、ここに書いていない場所はすべて断られる。
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // 置いてよいのは 1MB より小さい画像だけ（アプリは 256px の JPEG に縮めてから送るので、ふつうは 50KB ほど）
+    function isSmallImage() {
+      return request.resource.size < 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // 自分のアイコン。見るのはログインしている人なら誰でも（トーク画面で他の人のアイコンを出すため）、置く・消すのは本人だけ
+    match /users/{uid}/avatar.jpg {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null && request.auth.uid == uid && isSmallImage();
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // グループ（共有カレンダー）のアイコン（Step 59）。置く・消すのはそのカレンダーのオーナーと編集者だけ。
+    // firestore.get で Firestore の名簿の行を読み、肩書きを確かめる（Firestore のルールの myRole と同じ考え方）
+    match /calendars/{calendarId}/icon.jpg {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null && canEditCalendar(calendarId) && isSmallImage();
+      allow delete: if request.auth != null && canEditCalendar(calendarId);
+    }
+
+    function canEditCalendar(calendarId) {
+      return firestore.get(/databases/(default)/documents/calendars/$(calendarId)/members/$(request.auth.uid)).data.role
+        in ['owner', 'editor'];
+    }
+  }
+}

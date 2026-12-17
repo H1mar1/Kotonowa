@@ -199,6 +199,13 @@ Phase2 のUI実装時に、必要なメッセージが出揃ってからまと�
     - 二重の通知：写しの書き換えの通知では、元のカレンダーのメンバー（元の通知をもう受け取った人）を飛ばす。中身が何も変わらない書き込みでは通知しない
   - 💡 元のカレンダーの通知を止めていて、写し側の通知は止めていない人には、写しの書き換えの通知も届かない（元のメンバーとして飛ばされるため）
   - 💡 Step 56 より前に予約したリマインダーは予定の id を持たないので、今までどおり読み直さずに鳴る
+- **プロフィールとアイコン（Step 58〜60。2026-12-14 にユーザーが選択）**
+  - **自分**：設定 → プロフィールで、アカウント名とアイコンを変えられる。アイコンは**写真**（端末の写真から選ぶ）か**絵文字＋背景色**のどちらか。どちらも無ければ名前の頭文字
+  - **グループ（＝共有カレンダー）**：名前とアイコンを変えられる。変えられるのは**オーナーと編集者**。グループ名を変えるとカレンダー名も変わる（同じもの）。アイコンの背景はカレンダーの色
+  - **トーク画面**：相手の発言の左に丸いアイコン、上に名前（LINE と同じ）。同じ人が続けて送ったときは 2 つ目から省く。自分の発言は右でアイコンなし。トーク一覧の行にもアイコン
+  - **過去の発言も今の名前・アイコン**で出す。発言に写した名前ではなく、名簿の行（グループ）・DM の部屋に写した「今の」プロフィールを見る。名前・アイコンを変えたら、Cloud Functions が入っている全部の名簿の行と DM の部屋へ書き写す
+  - 写真は端末で 256px に縮めてから **Firebase Storage** に置く（`users/{uid}/avatar.jpg`・`calendars/{id}/icon.jpg`）。読めるのはログインしている人、書けるのは本人／そのカレンダーのオーナー・編集者（Storage のルール）
+  - 名前を変えるときはログインの通行証（Firebase Auth）の名前も変える（名簿の行・発言のルールが通行証の名前と照合しているため）
 ---
 
 ## 4. データモデル（Cloud Firestore）
@@ -207,13 +214,13 @@ Phase2 のUI実装時に、必要なメッセージが出揃ってからまと�
 
 | コレクション | 構造 | 主なフィールド |
 |---|---|---|
-| `users` | トップレベル | uid, displayName, email, photoUrl, fcmTokens[], createdAt |
-| `calendars` | トップレベル | calendarId, name, ownerUid, type, color, createdAt, **memberUids[]** |
-| `calendars/{calendarId}/members` | サブコレクション | uid, role(owner/editor/viewer), joinedAt, invitedBy |
+| `users` | トップレベル | uid, displayName, email, photoUrl, **iconEmoji?, iconColor?**（Step 58）, fcmTokens[], createdAt |
+| `calendars` | トップレベル | calendarId, name, ownerUid, type, color, createdAt, **memberUids[]**, **photoUrl?, iconEmoji?**（Step 59） |
+| `calendars/{calendarId}/members` | サブコレクション | uid, role(owner/editor/viewer), joinedAt, invitedBy, displayName?, email?, **photoUrl?, iconEmoji?, iconColor?**（Step 58。関数が名刺から写す） |
 | `events` | トップレベル（calendarId参照） | eventId, calendarId, type(event/task), title, description, startAt, endAt, allDay, dueAt, isCompleted, sortAt, createdBy, reminderMinutesBefore, updatedAt, updatedBy, linkedFrom?, linkedCalendarId?（Step 55。写しだけ） |
 | `invites` | トップレベル | inviteId, calendarId, **calendarName**, invitedEmail, role, status, invitedBy, createdAt |
 | `calendars/{calendarId}/messages`（Phase 5 案） | サブコレクション | messageId, senderUid, senderName, text, attachment?（itemId, calendarId, title, isTask, at, allDay。Step 53）, createdAt |
-| `directChats`（Phase 5） | トップレベル | chatId（2 人の uid を小さい順に `_` でつなぐ）, memberUids[2], **memberNames{uid: 名前}**, viaCalendarId, lastMessageText, lastMessageAt, createdAt |
+| `directChats`（Phase 5） | トップレベル | chatId（2 人の uid を小さい順に `_` でつなぐ）, memberUids[2], **memberNames{uid: 名前}**, **memberIcons{uid: {photoUrl, iconEmoji, iconColor}}**（Step 58）, viaCalendarId, lastMessageText, lastMessageAt, createdAt |
 | `directChats/{chatId}/messages`（Phase 5 案） | サブコレクション | グループの messages と同じ |
 
 **設計メモ**

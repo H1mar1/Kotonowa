@@ -1,5 +1,11 @@
 package com.example.kotonowa.presentation.settings
 
+import com.example.kotonowa.presentation.common.AvatarIcon
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,11 +40,16 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onLoggedOut: () -> Unit,
     onNotificationSettingsClick: () -> Unit,
+    onProfileClick: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
+    // Step 58：名刺を見張る。名刺がまだ読めていない間は、ログインの通行証の情報（viewModel.user）で出す
+    val profile by viewModel.profile.collectAsStateWithLifecycle()
     SettingsContent(
-        user = viewModel.user,
+        user = profile ?: viewModel.user,
+        // TODO(58-D-4) プロフィールの行が押されたら：この画面の呼び鈴 onProfileClick をそのまま渡す（すぐ下の onNotificationSettingsClick と同じ形）
+        onProfileClick = onProfileClick,
         onNavigateBack = onNavigateBack,
         // Step 41：ログアウトは通信するようになったので、「終わったら onLoggedOut を鳴らして」と頼む形に変えた
         // TODO(41-D-3) 誰の：頭脳の logout を ／ 何を渡す：終わりの合図として、この画面の呼び鈴 onLoggedOut
@@ -60,6 +71,7 @@ private fun SettingsContent(
     onNavigateBack: () -> Unit,
     onLogoutClick: () -> Unit,
     onNotificationSettingsClick: () -> Unit,
+    onProfileClick: () -> Unit,
     modifier: Modifier = Modifier,
 
 ) {
@@ -87,10 +99,27 @@ private fun SettingsContent(
             // --- プロフィール ---
             Text("プロフィール", style = MaterialTheme.typography.titleMedium)
 
-            Text(user?.displayName ?: "（表示名なし）")
-
-            // ★5 メールアドレス。★4 と同じ形で、見る先を email に変えるだけ
-            Text(user?.email ?: "メールアドレス不明")
+            // Step 58：アイコン・名前・メールの行。押すとプロフィール画面へ（Claude が書いた）
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onProfileClick)
+                    .padding(vertical = 8.dp),
+            ) {
+                AvatarIcon(
+                    photo = user?.photoUrl,
+                    emoji = user?.iconEmoji,
+                    color = user?.iconColor,
+                    name = user?.displayName ?: user?.email,
+                    size = 56.dp,
+                )
+                Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
+                    Text(user?.displayName ?: "（表示名なし）", style = MaterialTheme.typography.titleMedium)
+                    Text(user?.email ?: "メールアドレス不明", style = MaterialTheme.typography.bodySmall)
+                }
+                Text("›")
+            }
 
             // --- 通知設定（Step 45 で押せるようにした） ---
             // Step 25 では enabled = false ＋「準備中」で置いていた行。行き先ができたので繋ぐ
@@ -126,6 +155,7 @@ private fun SettingsContentPreview() {
             onNavigateBack = {},
             onLogoutClick = {},
             onNotificationSettingsClick = {},
+            onProfileClick = {},
         )
     }
 }

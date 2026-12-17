@@ -11,12 +11,13 @@
  * Step 51：DM の新着通知／グループ・DM の部屋に「最後の発言」を書く（トーク一覧の並び順と一言に使う）
  * Step 55：つながった予定（ほかのカレンダーに入れた写し）に、元の変更・削除を書き写す
  * Step 56：つながった予定の既知の制限を直す（外された人の写しはつながりを切る・二重の通知を減らす・リマインダーの付け直しを端末へ知らせる）
+ * Step 58：名前・アイコンを変えたら、入っている全部の名簿の行と DM の部屋へ書き写す（トーク画面が「今の」名前・アイコンを出すため）
  */
 import { initializeApp } from "firebase-admin/app";
 import { DocumentReference, DocumentSnapshot, FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { logger } from "firebase-functions";
-import { onDocumentCreated, onDocumentDeleted, onDocumentWritten } from "firebase-functions/firestore";
+import { onDocumentCreated, onDocumentDeleted, onDocumentUpdated, onDocumentWritten } from "firebase-functions/firestore";
 import { HttpsError, onCall } from "firebase-functions/https";
 import { setGlobalOptions } from "firebase-functions/options";
 
@@ -582,4 +583,87 @@ export const refreshReminders = onDocumentWritten("events/{eventId}", async (eve
     }),
   );
   logger.info("リマインダーの付け直しを端末へ知らせた", { eventId, deleted, count: uids.size });
+});
+
+/** Step 58：名刺の中で、名簿の行と DM の部屋へ書き写すプロフィールの項目（Android の ProfileRepositoryImpl と同じ綴り） */
+const PROFILE_FIELDS = ["displayName", "photoUrl", "iconEmoji", "iconColor"];
+
+/** 名刺から、書き写すプロフィールを取り出す。項目が無ければ null（Firestore には undefined を書けないため） */
+function profileOf(user: DocumentSnapshot): Record<string, string | null> {
+  const profile: Record<string, string | null> = {};
+  for (const field of PROFILE_FIELDS) profile[field] = user.get(field) ?? null;
+  return profile;
+}
+
+/** DM の部屋の memberIcons に入れる 1 人分（名前は memberNames の方に入れるので、ここはアイコンの 3 つだけ） */
+function iconOf(user: DocumentSnapshot): Record<string, string | null> {
+  return {
+    photoUrl: user.get("photoUrl") ?? null,
+    iconEmoji: user.get("iconEmoji") ?? null,
+    iconColor: user.get("iconColor") ?? null,
+  };
+}
+
+/** DM の部屋の memberNames に入れる名前。名前が無ければメール（Step 51 で部屋を作るときと同じ決め方） */
+function chatNameOf(user: DocumentSnapshot): string {
+  return user.get("displayName") || user.get("email") || "メンバー";
+}
+
+/**
+ * Step 58：名刺の名前・アイコンが変わったら、その人が入っている全部の共有カレンダーの名簿の行と、全部の DM の部屋へ書き写す。
+ *
+ * トーク画面は発言に写した名前ではなく、名簿の行（グループ）・部屋（DM）の「今の」名前とアイコンを出す（要件定義書）。
+ * 書き写さないと、名前を変えても他の人の画面は古いまま。管理者の権限で書くので、名簿の行のルール（本人の行しか書けない等）には縛られない。
+ * ログインのたびの名刺の上書き（saveUser）は中身が同じなので、項目が何も変わっていなければ何もしない。
+ */
+export const syncProfileToRooms = onDocumentUpdated("users/{uid}", async (event) => {
+  const uid = event.params.uid;
+  const before = event.data?.before;
+  const after = event.data?.after;
+  if (!before?.exists || !after?.exists) return;
+  if (PROFILE_FIELDS.every((field) => sameValue(before.get(field), after.get(field)))) return;
+
+  const db = getFirestore();
+  // その人が入っている共有カレンダーと DM の部屋（どちらも memberUids に uid が入っている。Step 30・51 の写し）
+  const [calendars, chats] = await Promise.all([
+    db.collection("calendars").where("memberUids", "array-contains", uid).get(),
+    db.collection("directChats").where("memberUids", "array-contains", uid).get(),
+  ]);
+
+  const batch = db.batch();
+  const profile = profileOf(after);
+  calendars.docs.forEach((calendar) => batch.update(calendar.ref.collection("members").doc(uid), profile));
+  chats.docs.forEach((chat) =>
+    // "memberNames.uid" のように . でつなぐと、表の中の 1 人分だけを書き換えられる（ほかの人の分は消えない）
+    batch.update(chat.ref, {
+      [`memberNames.${uid}`]: chatNameOf(after),
+      [`memberIcons.${uid}`]: iconOf(after),
+    }),
+  );
+  await batch.commit();
+  logger.info("プロフィールを名簿の行と DM の部屋へ書き写した", { uid, calendars: calendars.size, chats: chats.size });
+});
+
+/**
+ * Step 58：名簿に新しい行ができたら（カレンダーを作った・招待を承認した）、その人の名刺からアイコンを写す。
+ * アプリは名前とメールしか書かない（ルールが通行証と照合できるのはその 2 つだけ）ので、アイコンはここで足す。
+ */
+export const fillMemberProfile = onDocumentCreated("calendars/{calendarId}/members/{uid}", async (event) => {
+  const user = await getFirestore().collection("users").doc(event.params.uid).get();
+  if (!user.exists || !event.data) return;
+  await event.data.ref.update(iconOf(user));
+});
+
+/**
+ * Step 58：DM の部屋ができたら、2 人の名刺からアイコンを写す（アプリは名前だけ書く。Step 51-C）。
+ */
+export const fillDirectChatIcons = onDocumentCreated("directChats/{chatId}", async (event) => {
+  const memberUids: string[] = event.data?.get("memberUids") ?? [];
+  if (!event.data || memberUids.length === 0) return;
+  const users = await Promise.all(memberUids.map((uid) => getFirestore().collection("users").doc(uid).get()));
+  const icons: Record<string, Record<string, string | null>> = {};
+  users.forEach((user) => {
+    if (user.exists) icons[user.id] = iconOf(user);
+  });
+  await event.data.ref.update({ memberIcons: icons });
 });

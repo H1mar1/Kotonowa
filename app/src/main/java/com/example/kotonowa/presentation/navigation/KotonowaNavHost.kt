@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.navigation
 
+import com.example.kotonowa.presentation.settings.profile.ProfileScreen
 import java.time.LocalDate
 import com.example.kotonowa.domain.model.ChatRoomId
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ import com.example.kotonowa.presentation.tasks.TaskListScreen
 object Routes {
     const val LOGIN = "login"
     const val HOME = "home"
+
     // Step 57：作成画面の住所。後ろの「?date={date}」は付けても付けなくてもよいおまけの欄（grammar §3-(161)。CHAT_ROOM の ?attach= と同じ形）。
     //   ホームの「＋」から来たときだけ、選んでいた日付が "2026-12-14" の形で入る
     const val SCHEDULE_EDIT = "schedule_edit?date={date}"
@@ -57,6 +59,9 @@ object Routes {
     const val SPLASH = "splash"
 
     const val SETTING = "setting"
+
+    // TODO(58-D-1) Step 58：プロフィール画面の住所。名前は PROFILE、中身の文字は "profile"（すぐ上の SETTING と同じ形）
+    const val PROFILE = "profile"
 
     const val CALENDAR_LIST = "calendar_list"
 
@@ -84,7 +89,7 @@ object Routes {
 
     // Step 49-F: トーク一覧の住所。id は要らない（入っているカレンダーは頭脳がログイン情報から集める）
     // TODO(49-F-2) TASKS と同じ形。名前は CHAT_LIST、中身の文字は "chat_list"
-    const val CHAT_LIST="chat_list"
+    const val CHAT_LIST = "chat_list"
 
     // Step 49-F: トーク画面の住所。どのカレンダーのトークかを id で受け取る（CALENDAR_MEMBERS / calendarMembers と同じ形）
     //   { } の中の名前は、ChatRoomViewModel が savedStateHandle["calendarId"] で受け取る名前と同じ綴りにする
@@ -232,7 +237,7 @@ fun KotonowaNavHost(
                         // TODO(47-E-7) ここはカレンダー画面。選ばれているのはどのタブか（MainTab の 2 つのどちらか）
                         selected = MainTab.CALENDAR,
                         // TODO(47-E-8) 誰の：地図の係（navController）の ／ 何をする：押されたタブ（tab）の行き先へ行く（上の navigateToTab）
-                        onTabSelected = { tab ->  navController.navigateToTab(tab) },
+                        onTabSelected = { tab -> navController.navigateToTab(tab) },
                     )
                 },
             )
@@ -376,9 +381,19 @@ fun KotonowaNavHost(
                 //   トーク一覧の行き先（51-H-C）と同じく、札の種類で住所を分ける when（Claude が骨組みを書いた）
                 onPasteToRoom = { roomId, itemId ->
                     when (roomId) {
-                        is ChatRoomId.Group -> navController.navigate(Routes.chatRoom(roomId.calendarId, itemId))
+                        is ChatRoomId.Group -> navController.navigate(
+                            Routes.chatRoom(
+                                roomId.calendarId,
+                                itemId
+                            )
+                        )
                         // TODO(53-G-9) DM の枝。すぐ上の Group の枝と同じ形（chatRoom → 53-G-2 で作った dmRoom、calendarId → chatId）
-                        is ChatRoomId.Direct -> navController.navigate(Routes.dmRoom(roomId.chatId, itemId))
+                        is ChatRoomId.Direct -> navController.navigate(
+                            Routes.dmRoom(
+                                roomId.chatId,
+                                itemId
+                            )
+                        )
                     }
                 },
             )
@@ -401,11 +416,22 @@ fun KotonowaNavHost(
                 onNavigateBack = { navController.popBackStack() },
                 // TODO(45-C-3) 「通知設定」が押されたら、通知設定画面の住所へ行く（すぐ下の CALENDAR_LIST の onAddClick と同じ形）
                 onNotificationSettingsClick = { navController.navigate(Routes.NOTIFICATION_SETTINGS) },
+                // TODO(58-D-2) Step 58：プロフィールの行が押されたら、プロフィール画面の住所へ行く（すぐ上の onNotificationSettingsClick と同じ形）
+                onProfileClick = { navController.navigate(Routes.PROFILE) },
                 onLoggedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(Routes.HOME) { inclusive = true }
                     }
                 },
+            )
+        }
+
+        // Step 58：プロフィール画面。戻る・保存できた、のどちらも設定画面へ戻る
+        composable(Routes.PROFILE) {
+            ProfileScreen(
+                // TODO(58-D-3) どちらも「1 つ前の画面へ戻る」。お手本：すぐ下の NotificationSettingsScreen の onNavigateBack
+                onNavigateBack = { navController.popBackStack() },
+                onSaved =  { navController.popBackStack() },
             )
         }
 
