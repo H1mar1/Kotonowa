@@ -1081,9 +1081,28 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 
 | Step | 内容 | 状態 |
 |---|---|---|
-| 58 | 自分のプロフィール（名前・アイコン）＋ Storage の準備＋関数で名簿・DM へ書き写す | |
+| 58 | 自分のプロフィール（名前・アイコン）＋ Storage の準備＋関数で名簿・DM へ書き写す | ✅ 12-18 |
 | 59 | グループの名前・アイコン | |
 | 60 | トーク画面・トーク一覧にアイコン | |
+
+#### Step 58 の内訳
+
+| | 内容 | 状態 |
+|---|---|---|
+| 58-A | Storage の準備：コンソールで開始（ユーザー。バケット `kotonowa-3b2fb.firebasestorage.app`・東京）・依存（`firebase-storage`・Coil 3.3.0）・`FirebaseModule`・`storage.rules`（Claude）＋公開 | ✅ 12-14 |
+| 58-B | `User.iconEmoji` / `iconColor`・`ProfileRepository`（見張る・名前と絵文字・写真を置く／外す）＋実装＋`RepositoryModule` | ✅ 12-18（58-B-3・6 の直しは Claude） |
+| 58-C | プロフィール画面（UiState / ViewModel / Screen）。`AvatarIcon`・`loadSquareJpeg`・写真ピッカーは Claude | ✅ 12-18（58-C-8・10 の直しは Claude） |
+| 58-D | `Routes.PROFILE`・`NavHost`・設定画面のプロフィールの行（アイコン・名前・メール。`stateIn` で名刺を見張る） | ✅ 12-18（4 か所とも一発で正解） |
+| 58-E | Functions：`syncProfileToRooms`（名刺の変更 → 全部の名簿の行・DM の部屋）・`fillMemberProfile`（名簿の行ができたら）・`fillDirectChatIcons`（DM の部屋ができたら）（Claude）＋公開 | ✅ 12-18 |
+
+- 58-B で踏んだところ：`mapOf(FIELD_DISPLAY_NAME to change, …)`（お手本の別の関数の〔箱〕`change` を写した。`Unresolved reference`）、`FIELD_PHOTO_URL to null.toString()`（文字の `"null"` になる。**ビルドが通り**、写真の URL として読みに行って失敗する）
+- 58-C で踏んだところ：`updateProfile(…)`（「誰の」〔箱〕`profileRepository.` が抜けた）、`.clickable(onClick = onEmojiSelect(hex))`（`{ }` が無く描いた瞬間に鳴る＋色の丸で絵文字の呼び鈴）
+- **実機確認（12-18。Claude が adb で操作）。** `+tester` で 設定 → 頭文字「H」の行 → プロフィール → 🐱 ＋ 名前「Tester」→ 保存 → 設定の行が 🐱 Tester。写真ピッカーで画像を選ぶ → 丸が写真に → 保存 → 設定の行に Storage の写真（Coil が URL から表示）。
+  関数を公開したあと名前を「Tester2」にして保存 → ユーザーがコンソールで school の名簿の行（`displayName`・`photoUrl`・`iconEmoji`・`iconColor`）と DM の部屋（`memberNames`・`memberIcons`）に書き写されたことを確認
+- 💡 adb で写真を用意するとき：`adb shell screencap -p /sdcard/Pictures/x.png` ＋ `am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/x.png` で写真ピッカーに出る
+- 💡 写真を選んでも前の絵文字は消さない（表示は写真が先）。`fillMemberProfile` / `fillDirectChatIcons` はまだ実機で通していない（Step 59・60 の確認で見る）
+- 💡 公開時に「`firebase-functions` の版が古い」と出るが、動きに影響しないので据え置き
+
 
 ### Step 57：選んだ日付で作成画面を開く（ブランチ `feature/add-on-selected-date`、2026-12-14）
 
