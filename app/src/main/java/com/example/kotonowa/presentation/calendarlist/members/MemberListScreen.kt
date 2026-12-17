@@ -1,5 +1,7 @@
 package com.example.kotonowa.presentation.calendarlist.members
 
+import androidx.compose.material3.OutlinedButton
+import com.example.kotonowa.presentation.common.AvatarIcon
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -49,6 +51,7 @@ import com.example.kotonowa.ui.theme.KotonowaTheme
 fun MemberListScreen(
     onNavigateBack: () -> Unit,
     onOpenDm: (String) -> Unit, // Step 51-G：DM の部屋の id を添えて鳴らす呼び鈴。行き先は NavHost が決める
+    onEditGroup: () -> Unit,    // Step 59：グループの［編集］が押されたら鳴らす呼び鈴。行き先は NavHost が決める
     modifier: Modifier = Modifier,
     viewModel: MemberListViewModel = hiltViewModel(),
 ) {
@@ -81,6 +84,8 @@ fun MemberListScreen(
         // TODO(51-G-8) 誰の：頭脳の ／ 何をする：「DM を開く」関数をそのまま手渡す（型が (MemberItem) -> Unit で一致する。§1-(78) の①）
         //   すぐ上の onInvite = viewModel::sendInvite と同じ形
         onMessage = viewModel::openDirectChat,
+        // TODO(59-C-3) この画面の呼び鈴 onEditGroup をそのまま渡す（頭脳を通さない。設定画面の onNotificationSettingsClick と同じ）
+        onEditGroup = onEditGroup,
         modifier = modifier,
     )
 }
@@ -102,6 +107,7 @@ private fun MemberListContent(
     onInviteRoleChange: (MemberRole) -> Unit, // 選ばれた肩書きを添えて鳴らす
     onInvite: () -> Unit,                     // 「招待」が押されたら鳴らす（添えるもの無し）
     onMessage: (MemberItem) -> Unit,          // ［メッセージ］が押されたら、その行の人を添えて鳴らす（51-G）
+    onEditGroup: () -> Unit,                  // Step 59：グループの［編集］
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -141,6 +147,30 @@ private fun MemberListContent(
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(16.dp),
                         )
+                    }
+                }
+
+                // Step 59：いちばん上にグループのアイコンと名前。オーナー・編集者には［編集］（Claude が書いた）
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    ) {
+                        AvatarIcon(
+                            photo = uiState.groupPhotoUrl,
+                            emoji = uiState.groupIconEmoji,
+                            color = uiState.groupColor,
+                            name = uiState.groupName,
+                            size = 56.dp,
+                        )
+                        Text(
+                            uiState.groupName,
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.weight(1f).padding(start = 16.dp),
+                        )
+                        if (uiState.canEditGroup) {
+                            OutlinedButton(onClick = onEditGroup) { Text("編集") }
+                        }
                     }
                 }
 
@@ -375,6 +405,7 @@ private fun MemberListOwnerPreview() {
             onInviteRoleChange = {},
             onInvite = {},
             onMessage = {},
+            onEditGroup = {},
         )
     }
 }
@@ -396,6 +427,7 @@ private fun MemberListEditorPreview() {
             onInviteRoleChange = {},
             onInvite = {},
             onMessage = {},
+            onEditGroup = {},
         )
     }
 }
@@ -419,6 +451,7 @@ private fun MemberListInvitedPreview() {
             onInviteRoleChange = {},
             onInvite = {},
             onMessage = {},
+            onEditGroup = {},
         )
     }
 }

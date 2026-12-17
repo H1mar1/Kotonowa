@@ -2,9 +2,6 @@ package com.example.kotonowa.presentation.settings.profile
 
 import com.example.kotonowa.presentation.calendarlist.create.CALENDAR_COLORS
 
-/** 絵文字アイコンの候補（Step 58） */
-val ICON_EMOJIS = listOf("😀", "🐱", "🐶", "🐻", "🐼", "🦊", "🐸", "🌸", "⭐", "🎵")
-
 /**
  * プロフィール画面の状態（Step 58）。
  *

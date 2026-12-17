@@ -68,4 +68,16 @@ interface CalendarRepository {
     // TODO(35-D-1-1) 関数名は getCalendar。引数は calendarId（文字）。
     //   戻り値は封筒の中に「カレンダー、または無し」。お手本は UserRepository の getUser
     suspend fun getCalendar(calendarId: String): Result<Calendar?>
+
+    /**
+     * Step 59：グループ（共有カレンダー）の名前と絵文字のアイコンを書き換える。オーナーと編集者だけ（ルールで確認）。
+     * 写真の出し入れは下の 2 つ（ProfileRepository と同じ分け方）。
+     */
+    suspend fun updateCalendarProfile(calendarId: String, name: String, iconEmoji: String?): Result<Unit>
+
+    /** Step 59：グループの写真を置く（置き換える）。[jpeg] は 256px に縮めた JPEG の中身 */
+    suspend fun uploadCalendarIcon(calendarId: String, jpeg: ByteArray): Result<Unit>
+
+    /** Step 59：グループの写真を外す */
+    suspend fun removeCalendarIcon(calendarId: String): Result<Unit>
 }

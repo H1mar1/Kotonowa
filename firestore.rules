@@ -238,6 +238,16 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids'])
         && request.auth.uid in request.resource.data.memberUids;
 
+      // グループ（共有カレンダー）の名前とアイコンを書き換える（Step 59）。オーナーと編集者だけ。
+      // 書き換えてよいのは名前・写真の場所・絵文字の 3 つだけ（memberUids や ownerUid は触らせない）。
+      // 名前は 1〜50 文字の文字（空にしたり、文字以外を入れたりさせない）
+      allow update: if request.auth != null
+        && myRole(calendarId) in ['owner', 'editor']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'photoUrl', 'iconEmoji'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 50;
+
       // 招待された人が、承認と同時に memberUids へ自分だけを足す（Step 36-G）
       allow update: if request.auth != null
         && !(request.auth.uid in resource.data.memberUids)

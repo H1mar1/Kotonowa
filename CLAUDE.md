@@ -1082,7 +1082,7 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 | Step | 内容 | 状態 |
 |---|---|---|
 | 58 | 自分のプロフィール（名前・アイコン）＋ Storage の準備＋関数で名簿・DM へ書き写す | ✅ 12-18 |
-| 59 | グループの名前・アイコン | |
+| 59 | グループの名前・アイコン | ✅ 12-18 |
 | 60 | トーク画面・トーク一覧にアイコン | |
 
 #### Step 58 の内訳
@@ -1102,6 +1102,23 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 - 💡 adb で写真を用意するとき：`adb shell screencap -p /sdcard/Pictures/x.png` ＋ `am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/x.png` で写真ピッカーに出る
 - 💡 写真を選んでも前の絵文字は消さない（表示は写真が先）。`fillMemberProfile` / `fillDirectChatIcons` はまだ実機で通していない（Step 59・60 の確認で見る）
 - 💡 公開時に「`firebase-functions` の版が古い」と出るが、動きに影響しないので据え置き
+
+#### Step 59 の内訳（グループの名前・アイコン）
+
+| | 内容 | 状態 |
+|---|---|---|
+| 59-A | `Calendar.photoUrl` / `iconEmoji`・`CalendarRepository`（`updateCalendarProfile`・`uploadCalendarIcon`・`removeCalendarIcon`）＋実装・ルール（オーナー・編集者が `name` / `photoUrl` / `iconEmoji` だけ書き換えられる。名前は 1〜50 文字）（Claude）＋公開 | ✅ 12-18（59-A-3 の直しは Claude） |
+| 59-B | グループの設定画面（`presentation/calendarlist/settings/`）。`IconPicker` をプロフィール画面から共通部品へ切り出し（Claude） | ✅ 12-18（59-B-1 の直しは Claude） |
+| 59-C | メンバー画面の上にグループのアイコン・名前・［編集］（`canEditGroup`）・`Routes.CALENDAR_SETTINGS`・`NavHost` | ✅ 12-18（59-C-5 の直しは Claude） |
+
+- 59-A で踏んだところ：`updateCalendarProfile` に `uploadCalendarIcon` の `"photoUrl" to url.toString()` を写した（〔箱〕`url` はお手本の関数の中にしか無い）、直す途中の `iconEmoji.toString()`（`null` が文字の `"null"` になり、アイコンに「null」と出る。58-B-6 と同じ）
+- 59-B で踏んだところ：`runCatching { calendarRepository.getCalendar(calendarId) }`（封筒の中に封筒。`getCalendar` はもう `Result` を返すので包み直さず `.getOrNull()`。58-C で `runCatching` を使ったのは `first()` がエラーを投げるから）
+- 59-C で踏んだところ：`navigate(Routes.CALENDAR_MEMBERS)`（行き先が今いるメンバー画面で、しかも `{calendarId}` が差し込まれていない型紙。**ビルドが通る**。行くときは id を差し込む〔係〕`calendarSettings(calendarId)`）
+- ⚠️ **グループの写真が `403`（`User does not have permission`）で断られた（12-18）。** Storage のルールの `firestore.get`（名簿の行を読む）には、Storage の係（`service-936774280451@gcp-sa-firebasestorage.iam.gserviceaccount.com`）に
+  **「Firebase Rules Firestore Service Agent」** のロールが要る。Claude が `yes |` で公開したため CLI の確認が出ず、ユーザーがターミナルで公開し直しても「ルールは同じ」で飛ばされた。
+  ユーザーが Google Cloud の IAM（`https://console.cloud.google.com/iam-admin/iam?project=kotonowa-3b2fb`）→［アクセスを許可］で付与 → **2〜3 分後に**通った。自分の写真（`users/{uid}/avatar.jpg`）は Firestore を読まないので最初から通っていた
+- **実機確認（12-18。Claude が adb で操作）。** `+tester` で school2（閲覧者）のメンバー画面 → 上に「S school2」、［編集］なし。school（編集者）→［編集］あり → 🌸 で保存 → 上の行が 🌸。写真で保存 → 許可の付与後に通り、上の行が写真に。`PERMISSION_DENIED` 0 件
+- 💡 今の school のアイコンは試し用の写真（白っぽいスクリーンショット）。Step 60 の確認のあとで差し替えてよい
 
 
 ### Step 57：選んだ日付で作成画面を開く（ブランチ `feature/add-on-selected-date`、2026-12-14）

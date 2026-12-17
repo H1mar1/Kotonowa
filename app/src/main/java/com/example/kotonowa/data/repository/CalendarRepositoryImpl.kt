@@ -1,5 +1,7 @@
 package com.example.kotonowa.data.repository
 
+import com.google.firebase.storage.storageMetadata
+import com.google.firebase.storage.FirebaseStorage
 import com.example.kotonowa.domain.model.Calendar
 import com.example.kotonowa.domain.model.CalendarMember
 import com.example.kotonowa.domain.model.CalendarType
@@ -40,6 +42,7 @@ class CalendarRepositoryImpl @Inject constructor(
     private val firestore: FirebaseFirestore,
     // Step 46：オーナーの名簿の行に、今ログインしている自分の名前とメールを写すため
     private val firebaseAuth: FirebaseAuth,
+    private val storage: FirebaseStorage, // Step 59：グループの写真を置く倉庫
 ) : CalendarRepository {
 
     // ---- 30-B ----------------------------------------------------------
@@ -200,6 +203,45 @@ class CalendarRepositoryImpl @Inject constructor(
     } catch (e: Exception) {
         Result.failure(e)
     }
+
+    // Step 59：お手本は ProfileRepositoryImpl.updateProfile の ② と同じ形（書く場所が名刺ではなく部屋の書類なだけ）
+    override suspend fun updateCalendarProfile(calendarId: String, name: String, iconEmoji: String?): Result<Unit> = try {
+        // TODO(59-A-3) 部屋の書類（calendars/{calendarId}）の 2 項目を書き換える。名札は "name" と "iconEmoji"、値は引数の name / iconEmoji
+        //   ルールが「書き換えてよいのは name・photoUrl・iconEmoji だけ」と決めているので、update（あるものを書き換える）を使う
+        //   形：firestore.collection(COLLECTION_CALENDARS).document(calendarId).update(mapOf(…)).await()
+        firestore.collection(COLLECTION_CALENDARS).document(calendarId)
+            .update(mapOf("name" to name, "iconEmoji" to iconEmoji))
+            .await()
+        Result.success(Unit)
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    // Step 59：お手本は ProfileRepositoryImpl.uploadPhoto（Claude が書いた）
+    override suspend fun uploadCalendarIcon(calendarId: String, jpeg: ByteArray): Result<Unit> = try {
+        // Storage のルール（storage.rules）の match /calendars/{calendarId}/icon.jpg と同じ形
+        val ref = storage.reference.child("calendars/$calendarId/icon.jpg")
+        ref.putBytes(jpeg, storageMetadata { contentType = "image/jpeg" }).await()
+        val url = ref.downloadUrl.await()
+        firestore.collection(COLLECTION_CALENDARS).document(calendarId)
+            .update(mapOf("photoUrl" to url.toString()))
+            .await()
+        Result.success(Unit)
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    // Step 59：お手本は ProfileRepositoryImpl.removePhoto（通行証が無いぶん短い）
+    override suspend fun removeCalendarIcon(calendarId: String): Result<Unit> = try {
+        runCatching { storage.reference.child("calendars/$calendarId/icon.jpg").delete().await() }
+        // TODO(59-A-4) 部屋の書類の photoUrl を null にする（すぐ上の uploadCalendarIcon の firestore … .await() の 3 行と同じ形。値は null）
+        firestore.collection(COLLECTION_CALENDARS).document(calendarId)
+            .update(mapOf("photoUrl" to null))
+            .await()
+        Result.success(Unit)
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
 }
 
 // ---- 変換係（このファイルの中だけで使う。§4-㊱） --------------------------
@@ -248,6 +290,10 @@ private fun DocumentSnapshot.toCalendar(): Calendar = Calendar(
     color = getString("color") ?: throw IllegalStateException("colorが入っていません"),
     createdAt = getDate("createdAt")?.toInstant()
         ?: throw IllegalStateException("createdAtが入っていません"),
+    // TODO(59-A-2) Step 59：写真と絵文字も読む。どちらも「無いことがある」ので ?: throw を付けない（46-E-2 の displayName と同じ形）
+    //   名札は "photoUrl" と "iconEmoji"
+    photoUrl = getString("photoUrl"),
+    iconEmoji = getString("iconEmoji"),
 )
 
 /** Firestore の書類 1 件を [CalendarMember] に組み立て直す。 */

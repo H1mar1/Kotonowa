@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.calendarlist.members
 
+import kotlinx.coroutines.flow.catch
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -52,6 +53,34 @@ class MemberListViewModel @Inject constructor(
 
     init {
         observeMembers()
+        observeGroup()
+    }
+
+    /**
+     * Step 59：このカレンダー（グループ）の名前とアイコンを見張る（Claude が書いた）。
+     * グループの設定画面で保存して戻ってきたとき、画面の上の名前とアイコンが自動で新しくなる。
+     * カレンダー 1 つを見張る窓口は無いので、自分のカレンダーの一覧（Step 30-C）から、この id のものを探す。
+     */
+    private fun observeGroup() {
+        val uid = myUid ?: return
+        viewModelScope.launch {
+            calendarRepository.observeMyCalendars(uid)
+                .catch { /* 読めなくても名簿は出せるので、何もしない */ }
+                .collect { calendars ->
+                    // TODO(59-C-1) 誰の：カレンダーの並び〔箱〕calendars の ／ 何をする：id が この画面の calendarId と同じものを 1 つ探す（無ければ null）
+                    //   お手本：38-A の members.firstOrNull { member -> member.uid == myUid }
+                    val calendar = calendars.firstOrNull { calendar -> calendar.id == calendarId }
+                        ?: return@collect
+                    _uiState.update {
+                        it.copy(
+                            groupName = calendar.name,
+                            groupColor = calendar.color,
+                            groupPhotoUrl = calendar.photoUrl,
+                            groupIconEmoji = calendar.iconEmoji,
+                        )
+                    }
+                }
+        }
     }
 
     /** 名簿を見張り、流れてくるたびに名前を引いて uiState に入れる。 */
@@ -84,6 +113,13 @@ class MemberListViewModel @Inject constructor(
                                 // TODO(34-C-2-5) 誰の：名簿の ／ 何をする：「uid が自分 かつ 肩書きがオーナー」の行が 1 つでもあるか確かめる
                                 //   any { } の中は「はい／いいえ」の式（§4-(125)）。「かつ」は &&（§5-㉒）
                                 isOwner = members.any { member -> member.uid == myUid && member.role == MemberRole.OWNER },
+                                // TODO(59-C-2) Step 59：「uid が自分 かつ 肩書きがオーナーか編集者」の行が 1 つでもあるか（すぐ上の isOwner と同じ形）
+                                //   「オーナーか編集者」は member.role in listOf(MemberRole.OWNER, MemberRole.EDITOR)（ルールの in ['owner', 'editor'] と同じ考え方）
+                                canEditGroup = members.any { member ->
+                                    member.uid == myUid && member.role in listOf(
+                                        MemberRole.OWNER, MemberRole.EDITOR
+                                    )
+                                },
                                 isLoading = false,
                             )
                         }
