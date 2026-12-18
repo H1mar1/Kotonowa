@@ -49,6 +49,11 @@ sealed class ScheduleItem {
         val endAt: Instant,
         val allDay: Boolean,
 
+        // Step 65：升目に出す印（絵文字 1 つ）。null ＝ 選んでいない（升目には「●」を出す）
+        // TODO(65-A-1) 印の項目。名前は mark、中身は「文字、または無し」、既定値は null
+        //   お手本：すぐ下の linkedFrom の 1 行。ただし override は付けない（親の ScheduleItem には無い、Event だけの項目。上の allDay と同じ）
+        val mark: String? =null,
+
         // Step 55：写しの印（Claude が書いた。下の Task のお手本）。既定値 null ＝ ふつうの予定。
         //   既定値があるので、今までの Event(…) の呼び出し（作成画面・Preview など）は書き換えなくてよい
         override val linkedFrom: String? = null,

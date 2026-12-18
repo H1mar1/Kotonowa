@@ -475,6 +475,7 @@ export const sendInvite = onCall(async (request): Promise<{ result: SendInviteRe
  */
 const LINKED_CONTENT_FIELDS = [
   "type", "title", "description", "startAt", "endAt", "allDay", "dueAt", "isCompleted", "sortAt", "updatedAt", "updatedBy",
+  "mark", // Step 65：升目の印。元の印を変えたら写しにも書き写す（印だけ変えても「編集しました」の通知が届く）
 ];
 
 /** 2 つの値が同じか。時刻（Timestamp）は === では比べられないので isEqual を使う */

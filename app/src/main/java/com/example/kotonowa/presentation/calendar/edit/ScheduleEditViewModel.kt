@@ -140,6 +140,9 @@ class ScheduleEditViewModel @Inject constructor(
                                 //   下の Task の枝に Claude が書いた 1 行と同じ
                                 reminderMinutesBefore = item.reminderMinutesBefore,
                                 isEditingCopy = item.linkedFrom != null,   // Step 55-E（Claude が書いた）
+                                // TODO(65-B-3) 保存されていた印を入力欄に戻す（戻さないと、編集して保存したとき印が消える。55-E-1 と同じ不具合になる）
+                                //   お手本：2 行上の reminderMinutesBefore = item.reminderMinutesBefore
+                                mark = item.mark,
 
                                 allDay = item.allDay,
                                 startDate = item.startAt.atZone(zone).toLocalDate(),
@@ -194,6 +197,13 @@ class ScheduleEditViewModel @Inject constructor(
 
     fun onAllDayChange(value: Boolean) {
         _uiState.update { it.copy(allDay = value) }
+    }
+
+    /** Step 65：印が選ばれた（value が null なら「印なし（●）」が選ばれた） */
+    fun onMarkChange(value: String?) {
+        // TODO(65-B-2) 状態の箱の mark を、選ばれた value に書き換える
+        //   お手本：すぐ上の onAllDayChange の中身 1 行（項目の名前だけ違う）
+        _uiState.update { it.copy(mark = value) }
     }
 
     /**
@@ -312,6 +322,8 @@ class ScheduleEditViewModel @Inject constructor(
                     startAt = startAt,
                     endAt = endAt,
                     allDay = state.allDay,
+                    // TODO(65-B-4) 選んだ印を予定に入れる。お手本：すぐ上の allDay = state.allDay
+                    mark = state.mark,
                     // Step 55-E：写しを編集しているなら印を引き継ぐ（作り直すと既定値 null になり、黙ってつながりが切れる。Claude が書いた）
                     linkedFrom = original?.linkedFrom,
                     linkedCalendarId = original?.linkedCalendarId,

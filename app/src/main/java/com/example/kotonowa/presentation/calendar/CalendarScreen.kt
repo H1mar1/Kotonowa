@@ -239,7 +239,7 @@ fun CalendarScreen(
             MonthGrid(
                 month = uiState.currentMonth,
                 selectedDate = uiState.selectedDate,
-                datesWithItems = uiState.datesWithItems,
+                marksByDate = uiState.marksByDate,
                 onDateClick = viewModel::selectDate,
             )
 
@@ -571,7 +571,7 @@ private fun WeekdayHeader(modifier: Modifier = Modifier) {
 private fun MonthGrid(
     month: YearMonth,
     selectedDate: LocalDate,
-    datesWithItems: Set<LocalDate>,
+    marksByDate: Map<LocalDate, List<String>>,
     onDateClick: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -593,7 +593,10 @@ private fun MonthGrid(
                         date = date,
                         isSelected = date == selectedDate,
                         isToday = date == today,
-                        hasItems = date != null && date in datesWithItems,
+                        // TODO(65-C-2) その日の印の並び。表 marksByDate を日付 date で引き、無ければ空の並び emptyList()
+                        //   お手本：52-C の lastReadAt[roomId.readKey]（表[見出し]。grammar §4-(156)）と、?:（無ければ）
+                        //   date は空の升目だと null だが、表に null の見出しは無いので引いても null が返るだけ（そのまま ?: へ）
+                        marks = marksByDate[date] ?: emptyList(),
                         onClick = { if (date != null) onDateClick(date) },
                         modifier = Modifier.weight(1f)
                     )
@@ -609,7 +612,7 @@ private fun DayCell(
     date: LocalDate?,
     isSelected: Boolean,
     isToday: Boolean,
-    hasItems: Boolean,
+    marks: List<String>,   // Step 65：その日の印（0〜3 個）
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -658,7 +661,10 @@ private fun DayCell(
             // 点が無い日も空白を 1 文字置いて高さを揃える（空文字だと段の高さが変わる）。
             // 空白のときは色が見えないので、色の出し分けは不要。
             Text(
-                text = if (hasItems) "❤️" else " ",
+                // TODO(65-C-3) 印が 1 つも無ければ空白 " "、あれば並びを 1 つの文字につなげる（間に何も挟まない）
+                //   お手本：51-C の listOf(me.uid, otherUid).sorted().joinToString("_")（"_" を挟む → ここは "" で何も挟まない）
+                //   「空か」は 並び.isEmpty()
+                text = if (marks.isEmpty()) " " else marks.joinToString(""),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -687,7 +693,10 @@ private fun MonthGridPreview() {
             MonthGrid(
                 month = YearMonth.of(2026, 9),
                 selectedDate = LocalDate.of(2026, 9, 13),
-                datesWithItems = setOf(LocalDate.of(2026, 9, 3), LocalDate.of(2026, 9, 20)),
+                marksByDate = mapOf(
+                    LocalDate.of(2026, 9, 3) to listOf("●"),
+                    LocalDate.of(2026, 9, 20) to listOf("🏥", "🍽️", "●"),
+                ),
                 onDateClick = {},
             )
         }

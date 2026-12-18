@@ -229,6 +229,9 @@ private fun ScheduleItem.toMap(): Map<String, Any?> {
             "startAt" to Date.from(startAt),
             "endAt" to Date.from(endAt),
             "allDay" to allDay,
+            // TODO(65-A-2) 印を保存する。名札は "mark"、値は mark（選んでいなければ null のまま保存される）
+            //   お手本：すぐ上の "allDay" to allDay
+            "mark" to mark,
             "sortAt" to Date.from(startAt)
         )
 
@@ -281,6 +284,9 @@ private fun DocumentSnapshot.toScheduleItem(): ScheduleItem {
             endAt = getDate("endAt")?.toInstant()
                 ?: throw IllegalStateException("endAtが入っていません"),
             allDay = getBoolean("allDay") ?: throw IllegalStateException("allDayが入っていません"),
+            // TODO(65-A-3) 印を読む。名札は "mark"。Step 65 より前の予定には無いので、無ければ null のまま（throw しない）
+            //   お手本：上の val description = getString("description")（無くてもよい項目の読み方）
+            mark = getString("mark"),
             linkedFrom = linkedFrom,
             linkedCalendarId = linkedCalendarId,
 
