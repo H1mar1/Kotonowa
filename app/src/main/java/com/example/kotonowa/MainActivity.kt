@@ -9,8 +9,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,15 +73,16 @@ class MainActivity : ComponentActivity() {
                 // これから開く DM（Step 51-I。Claude が書いた。すぐ上の chatToOpen と同じ形）
                 var dmToOpen by rememberSaveable { mutableStateOf(dmChatIdFromNotification) }
 
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    KotonowaNavHost(
-                        modifier = Modifier.padding(innerPadding),
-                        openChatCalendarId = chatToOpen,
-                        onChatOpened = { chatToOpen = null },
-                        openDmChatId = dmToOpen,
-                        onDmOpened = { dmToOpen = null },
-                    )
-                }
+                // Step 63-A：外側の Scaffold をやめた（Claude）。ここで時計の帯・ナビゲーションの帯の余白を空けると、
+                //   自分の Scaffold を持つ画面（カレンダー・チャットなど）がもう一度空けて、上下の余白が二重になっていた。
+                //   余白は各画面が自分で空ける：Scaffold のある画面は Scaffold が、無い画面は systemBarsPadding()（grammar §3-(177)）
+                KotonowaNavHost(
+                    modifier = Modifier.fillMaxSize(),
+                    openChatCalendarId = chatToOpen,
+                    onChatOpened = { chatToOpen = null },
+                    openDmChatId = dmToOpen,
+                    onDmOpened = { dmToOpen = null },
+                )
             }
         }
     }

@@ -1835,6 +1835,38 @@ fun KotonowaTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor: Bool
 **左右の名前。** `primary = LightPrimary` の左は `lightColorScheme` の**引数の名前**（Material3 が決めた役割）、右は Color.kt で作った〔箱〕。
 左右を取り違えてもどちらも `Color` なので**ビルドが通る**（Step 19-D の 3 行と同じ）。たとえば `onPrimary = LightPrimary` にすると、ボタンの文字がボタンと同じ色になって見えなくなる。
 
+
+### (177) 時計の帯・ナビゲーションの帯をよける `systemBarsPadding()`（2026-12-18、Step 63-A で追記）
+
+```kotlin
+LoginContent(modifier = modifier.systemBarsPadding())
+```
+
+| 部品 | 意味 |
+|---|---|
+| `enableEdgeToEdge()`（`MainActivity`） | アプリの絵を画面の**端から端まで**描く設定。上の時計の帯（ステータスバー）と下のナビゲーションの帯の**裏側**にも描くので、何もしないと文字が帯に隠れる |
+| `Modifier.systemBarsPadding()` | 2 つの帯の分だけ内側に余白を空ける（`padding` の仲間。§3-(96)）。帯の高さは端末ごとに違うので、数（dp）ではなくこれで空ける |
+| `Scaffold` / `TopAppBar` / `NavigationBar` | 自分で帯の分の余白を空けてくれる。だから `Scaffold` のある画面には `systemBarsPadding()` は要らない |
+
+⚠️ **余白は 1 回だけ空ける。** 外側（`MainActivity` の `Scaffold`）と内側（各画面の `Scaffold`）の両方で空けると、上に大きな空白・下のタブが分厚くなる（Step 63-A で直した）。
+`modifier.systemBarsPadding()` の `.` は「〜に、さらに」。外から受け取った `modifier` に余白を**足した**ものを渡す（§3 の Modifier の鎖）。
+
+### (178) 決まった型に「色の名前」を後から生やす `val ColorScheme.sunday: Color get() = …`（2026-12-18、Step 63-B で追記）
+
+```kotlin
+val ColorScheme.sunday: Color
+    get() = error
+// 使う側
+color = MaterialTheme.colorScheme.sunday
+```
+
+| 部品 | 意味 |
+|---|---|
+| `val 型.名前: 型 get() = …` | **拡張プロパティ**。§1-㊱ の拡張関数（`Instant.toTimeText()`）の「`( )` の無い版」。読むたびに `get()` の右が計算される（§4-(135)） |
+| `get() = error` | `{ }` の中と同じく、`ColorScheme` が「本人」（§1-㊲ の `this`）。`error` は本人の `error`（エラーの赤） |
+| `background.luminance()` | 色の明るさ（0＝真っ黒〜1＝真っ白）。背景が 0.5 より暗ければ暗いテーマと判断している |
+| `DateTimeFormatter.ofPattern("M月d日(E)", Locale.JAPAN)` | 2 つ目の `Locale.JAPAN` は「日本語で」。省くと端末の言語に合わせ、英語の端末では `(Fri)` になる（§4-(67) の続き） |
+
 ## §4 その他
 
 ### ⑮ `?:` — エルビス演算子

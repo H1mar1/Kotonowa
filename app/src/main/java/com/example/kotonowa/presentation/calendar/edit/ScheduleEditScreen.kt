@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.calendar.edit
 
+import androidx.compose.foundation.layout.systemBarsPadding
 import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -101,7 +102,8 @@ fun ScheduleEditScreen(
         onPickerDismiss = viewModel::onPickerDismiss,
         onSaveClick = viewModel::save,
         onNavigateBack = onNavigateBack,
-        modifier = modifier,
+        // TODO(63-A-2) LoginScreen の 63-A-2 と同じ 1 語
+        modifier = modifier.systemBarsPadding(),
     )
 }
 

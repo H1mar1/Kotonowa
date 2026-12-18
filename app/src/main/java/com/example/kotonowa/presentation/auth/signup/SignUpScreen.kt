@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.auth.signup
 
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -65,7 +66,8 @@ fun SignUpScreen(
         onTogglePasswordVisibility = viewModel::onTogglePasswordVisibility,
         onSignUpClick = viewModel::signUp,
         onNavigateToLogin = onNavigateToLogin,
-        modifier = modifier,
+        // TODO(63-A-2) LoginScreen の 63-A-2 と同じ 1 語
+        modifier = modifier.systemBarsPadding(),
     )
 }
 
