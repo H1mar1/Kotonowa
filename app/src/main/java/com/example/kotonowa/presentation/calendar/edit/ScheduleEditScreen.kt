@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.calendar.edit
 
+import java.util.Locale
 import androidx.compose.foundation.layout.systemBarsPadding
 import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +57,8 @@ import java.time.Instant
  * @param onNavigateBack 「戻る」を押したときに呼ばれる呼び鈴。
  */
 
-private val DATE_FORMATTER = DateTimeFormatter.ofPattern("M/d(E)")
+// TODO(64-A) 曜日を日本語で（CalendarScreen の 64-A と同じ）
+private val DATE_FORMATTER = DateTimeFormatter.ofPattern("M/d(E)", Locale.JAPAN)
 private val TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm")
 
 @Composable

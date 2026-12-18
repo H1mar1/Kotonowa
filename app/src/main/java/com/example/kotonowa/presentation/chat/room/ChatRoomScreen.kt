@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.chat.room
 
+import java.util.Locale
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.example.kotonowa.presentation.common.AvatarIcon
@@ -57,8 +58,10 @@ import java.time.format.DateTimeFormatter
 private val TIME_FORMATTER = DateTimeFormatter.ofPattern("H:mm")
 
 /** 貼った予定のカードの日時（Step 53-D）。一覧の行（CalendarScreen）と同じ書式：「8/14(金) 14:00」「8/14(金) 終日」 */
-private val CARD_DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("M/d(E) H:mm")
-private val CARD_DATE_FORMATTER = DateTimeFormatter.ofPattern("M/d(E)")
+// TODO(64-A) 曜日を日本語で（CalendarScreen の 64-A と同じ）
+private val CARD_DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("M/d(E) H:mm", Locale.JAPAN)
+// TODO(64-A) 曜日を日本語で（CalendarScreen の 64-A と同じ）
+private val CARD_DATE_FORMATTER = DateTimeFormatter.ofPattern("M/d(E)", Locale.JAPAN)
 
 /**
  * トーク画面（Step 49-D）。ViewModel 係。見た目は [ChatRoomContent]。

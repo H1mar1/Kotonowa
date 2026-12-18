@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.calendar.detail
 
+import java.util.Locale
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -360,7 +361,8 @@ private fun PasteTargetDialog(
 }
 
 // --- 日時を「読める文字」にする型紙 ---
-private val DISPLAY_FORMATTER = DateTimeFormatter.ofPattern("M/d(E) HH:mm")
+// TODO(64-A) 曜日を日本語で（CalendarScreen の 64-A と同じ）
+private val DISPLAY_FORMATTER = DateTimeFormatter.ofPattern("M/d(E) HH:mm", Locale.JAPAN)
 
 private fun Instant.toDisplayText(): String =
     atZone(ZoneId.systemDefault()).format(DISPLAY_FORMATTER)
