@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.calendarlist.create
 
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -57,7 +58,8 @@ fun CalendarCreateScreen(
         onColorChange = viewModel::onColorChange,
         onSaveClick = viewModel::save,
         onNavigateBack = onNavigateBack,
-        modifier = modifier,
+        // TODO(63-A-2) LoginScreen の 63-A-2 と同じ 1 語
+        modifier = modifier.systemBarsPadding(),
     )
 }
 

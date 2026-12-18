@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.calendar.detail
 
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,7 +80,8 @@ fun ScheduleDetailScreen(
             val item = uiState.item
             if (item != null) onPasteToRoom(roomId, item.id)
         },
-        modifier = modifier,
+        // TODO(63-A-2) LoginScreen の 63-A-2 と同じ 1 語
+        modifier = modifier.systemBarsPadding(),
     )
 }
 
@@ -132,7 +134,8 @@ private fun ScheduleDetailContent(
     when {
         uiState.isLoading -> {
             Box(
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
+                modifier = modifier.fillMaxSize(),   // 63-A：受け取った modifier から作る（Claude）。読み込み中の輪も画面の真ん中に
             ) {
                 CircularProgressIndicator()
             }
@@ -141,7 +144,7 @@ private fun ScheduleDetailContent(
         item == null -> {
             Column(
                 // 53-H：文字が画面の端にくっつかないよう、読めたとき（下の else）と同じ 16dp の余白を付けた
-                modifier = Modifier
+                modifier = modifier   // 63-A：外で足した余白（systemBarsPadding）を捨てないよう、受け取った modifier から作る（Claude）
                     .fillMaxSize()
                     .padding(16.dp),
             ) {
@@ -172,7 +175,7 @@ private fun ScheduleDetailContent(
 
             Column(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier
+                modifier = modifier   // 63-A：外で足した余白（systemBarsPadding）を捨てないよう、受け取った modifier から作る（Claude）
                     .fillMaxSize()
                     .padding(16.dp)
             ) {

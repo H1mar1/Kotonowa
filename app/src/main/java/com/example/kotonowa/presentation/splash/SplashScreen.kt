@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.splash
 
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,7 +45,8 @@ fun SplashScreen(
 
     }
 
-    SplashContent(modifier = modifier)
+    // TODO(63-A-2) 時計の帯・ナビゲーションの帯の分だけ余白を空ける（LoginScreen の 63-A-2 と同じ 1 語）
+    SplashContent(modifier = modifier.systemBarsPadding())
 }
 
 @Composable

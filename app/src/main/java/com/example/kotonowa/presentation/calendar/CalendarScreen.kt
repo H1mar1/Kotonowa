@@ -1,5 +1,9 @@
 package com.example.kotonowa.presentation.calendar
 
+import java.util.Locale
+import java.time.DayOfWeek
+import com.example.kotonowa.ui.theme.sunday
+import com.example.kotonowa.ui.theme.saturday
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -239,8 +243,20 @@ fun CalendarScreen(
                 onDateClick = viewModel::selectDate,
             )
 
+            // Step 63-C：升目と一覧の間に区切り線と「12月18日(金)」の見出し（区切り線と見出しの形は Claude）
+            HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+            Text(
+                // TODO(63-C-1) 選んでいる日を文字にする。誰の：状態の選択中の日（uiState.selectedDate）を ／ 何をする：型紙で整える
+                //   型紙は下の SELECTED_DATE_FORMATTER（Claude が用意）。お手本：Instant.toTimeText() の中の .format(TIME_FORMATTER)
+                text = uiState.selectedDate.format(SELECTED_DATE_FORMATTER),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(start = 16.dp, top = 12.dp),
+            )
+
             Box(
-                contentAlignment = Alignment.Center,
+                // TODO(63-C-2) 中身を寄せる場所。今は真ん中（Center）で、空の案内が画面の下の方に浮いていた。上の真ん中に寄せる
+                //   Alignment の中の名前は Center / TopCenter / TopStart など（Alignment.CenterVertically と同じ「〜の」の形）
+                contentAlignment = Alignment.TopCenter,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -248,7 +264,14 @@ fun CalendarScreen(
                 when {
                     uiState.isLoading -> CircularProgressIndicator()
                     message != null -> Text(message)
-                    dayItems.isEmpty() -> Text("この日の予定はありません")
+                    // Step 63-C：空の案内は控えめに（小さく・薄く・上に少し余白。形は Claude）
+                    dayItems.isEmpty() -> Text(
+                        text = "この日の予定はありません",
+                        style = MaterialTheme.typography.bodyMedium,
+                        // TODO(63-C-3) 文字の色。本文より薄い色（MaterialTheme.colorScheme の onSurfaceVariant。「閲覧のみ」の色と同じ）
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 24.dp),
+                    )
                     else -> LazyColumn(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(16.dp),
@@ -407,6 +430,9 @@ private fun Instant.toTimeText(): String =
 
 private val DATE_FORMATTER = DateTimeFormatter.ofPattern("M/d(E)")
 
+// Step 63-C：一覧の見出し「12月18日(金)」の型紙（Claude）。端末の言語が英語でも曜日を日本語で出すため Locale.JAPAN を渡す
+private val SELECTED_DATE_FORMATTER = DateTimeFormatter.ofPattern("M月d日(E)", Locale.JAPAN)
+
 private fun Instant.toDateText(): String =
     atZone(ZoneId.systemDefault()).format(DATE_FORMATTER)
 
@@ -523,6 +549,14 @@ private fun WeekdayHeader(modifier: Modifier = Modifier) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
+                // Step 63-B：日曜は赤・土曜は青・ほかはふつうの文字の色（値で分ける when。§5-(64)）
+                // TODO(63-B-1) 日曜と土曜の色。MaterialTheme.colorScheme の sunday / saturday（Claude が ui/theme/WeekendColors.kt に用意）
+                //   お手本：すぐ下の else の枝 MaterialTheme.colorScheme.onSurface
+                color = when (label) {
+                    "日" -> MaterialTheme.colorScheme.sunday
+                    "土" -> MaterialTheme.colorScheme.saturday
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f),
             )
@@ -591,8 +625,14 @@ private fun DayCell(
             Surface(
                 color = if (isSelected) MaterialTheme.colorScheme.primary
                 else Color.Transparent,
+                // Step 63-B：選択中は丸の上の白。それ以外は曜日で色を分ける（日曜＝赤・土曜＝青）
+                // TODO(63-B-2) 日曜と土曜の枝。63-B-1 と同じ 2 つの色（日付が無い升目は date?. で null になり、else に入る）
                 contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary
-                else MaterialTheme.colorScheme.onSurface,
+                else when (date?.dayOfWeek) {
+                    DayOfWeek.SUNDAY -> MaterialTheme.colorScheme.sunday
+                    DayOfWeek.SATURDAY -> MaterialTheme.colorScheme.saturday
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
                 shape = CircleShape,
                 // 今日は枠線の丸で常に印を付ける（grammar §3-(97)）。
                 // 選択中は塗りつぶしになるので、そのときは枠を出さない（同じ色の線が埋もれるため）。

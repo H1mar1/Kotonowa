@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.auth.login
 
+import androidx.compose.foundation.layout.systemBarsPadding
 import android.app.Activity
 import com.example.kotonowa.R
 import androidx.compose.foundation.layout.Arrangement
@@ -129,7 +130,8 @@ fun LoginScreen(
                 }
             }
         },
-        modifier = modifier,
+        // TODO(63-A-2) 時計の帯・ナビゲーションの帯の分だけ余白を空ける。誰の：画面の外から受け取った modifier の ／ 何をする：systemBarsPadding()（grammar §3-(177)）
+        modifier = modifier.systemBarsPadding(),
     )
 }
 
