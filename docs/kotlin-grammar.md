@@ -1782,6 +1782,36 @@ itemsIndexed(uiState.messages, key = { _, message -> message.id }) { index, mess
 | `key = { _, message -> message.id }` | 目印の決め方。`itemsIndexed` は 2 つ（番号と 1 つ分）を渡してくるので、使わない番号は `_`（受け取るけど使わない印）にする |
 | `並び[index - 1]` | 1 つ前のもの。`index` が 0 のときは -1 になって落ちるので、先に `index == 0 ||` で止める（§4-(122) の `||` は左が「はい」なら右を見ない） |
 
+### (175) アプリ全体のフォントを変える — `GoogleFont` / `FontFamily` / `Typography`（2026-12-18、Step 61 で追記）
+
+```kotlin
+private val fontProvider = GoogleFont.Provider(providerAuthority = "…", providerPackage = "…", certificates = R.array.…)
+private val mPlusRounded = GoogleFont("M PLUS Rounded 1c")
+val KotonowaFontFamily = FontFamily(
+    Font(googleFont = mPlusRounded, fontProvider = fontProvider, weight = FontWeight.Normal),
+)
+private val base = Typography()
+val Typography = Typography(
+    bodyLarge = base.bodyLarge.copy(fontFamily = KotonowaFontFamily),
+)
+```
+
+| 部品 | 意味 |
+|---|---|
+| `GoogleFont.Provider(…)` | フォントを**届けてくれる係**（Google Play 開発者サービス）の連絡先。`.` は「〜の」で、「GoogleFont の Provider」という〔型〕 |
+| `certificates = R.array.…` | 係が本物か確かめる**身分証明書**の置き場所（`res/values/font_certs.xml`）。`R.array` は「res の中の配列」（`R.string` と同じ仲間。§1 の 98 行目の表） |
+| `GoogleFont("名前")` | 取り寄せるフォントの名前。Google Fonts のサイトの表記どおりに書く。違ってもビルドは通り、**エラーも出ず標準フォントのまま**になる |
+| `Font(googleFont = …, fontProvider = …, weight = …)` | 「このフォントを・この係から・この太さで」の 1 本。`import` は `androidx.compose.ui.text.googlefonts.Font`（同じ名前の別物 `…text.font.Font` はアプリに入れたファイル用） |
+| `FontFamily(1 本, 2 本, …)` | 太さ違いを**一家**にまとめる。`FontWeight.Bold` の文字を描くとき、一家の中から Bold の 1 本を選んでくれる。入れていない太さは近いものを機械的に太らせて代用する |
+| `Typography()` | Material3 が決めている**文字の種類 15 個**（`titleLarge` / `bodyMedium` / `labelSmall` など）の既定のまとまり。画面の `MaterialTheme.typography.bodyMedium` はここから来る |
+| `base.bodyLarge.copy(fontFamily = …)` | 既定の `bodyLarge`（大きさ・行間・太さ）を写して、**フォントだけ替える**（§7-㉗ の `copy`）。書かなかった大きさなどはそのまま |
+
+**ダウンロード式の動き。** 初めて画面を描くとき、係にフォントを頼む。届くまでの一瞬は標準フォントで描き、届いたら描き直す。
+電波が無い・Google Play 開発者サービスが無い端末では標準フォントのまま（落ちない）。一度届いたフォントは端末に残るので、2 回目からはすぐ出る。
+
+**`Typography` が 2 回出てくる。** `val Typography = Typography(…)` の左は**自分で付けた〔箱〕の名前**、右は Material3 の〔型〕の名前（`( )` で値を作る）。
+同じ綴りだが別物で、`Theme.kt` の `typography = Typography` は左の〔箱〕を渡している（`=` の左の `typography` は小文字で、`MaterialTheme` の引数の名前）。
+
 ## §4 その他
 
 ### ⑮ `?:` — エルビス演算子

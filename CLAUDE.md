@@ -1134,6 +1134,21 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
   test で：一覧の DM の行が「Tester2」＋写真、school と DM のトークで `+tester` の発言の左に写真と今の名前「Tester2」（送ったときの名前ではない）・続けた 2 つ目は省かれる。`PERMISSION_DENIED` / `FATAL` 0 件。エミュレータは test でログイン中。**これで Step 58〜60（プロフィールとアイコン）は完了。**
 
 
+### Step 61：フォントを M PLUS Rounded 1c にする（ブランチ `feature/font-m-plus-rounded`、2026-12-18〜）
+
+**設計（2026-12-18 にユーザーが選択）。** デザインの見直しの 1 つ目。フォントは **M PLUS Rounded 1c**（角の丸いゴシック体）、**ダウンロード式**（Downloadable Fonts。アプリを重くしない・届くまでと電波が無いときは標準フォント）、**アプリ全体**（Typography の 15 種類すべて）。
+変えるのは `ui/theme/Type.kt` の 1 か所だけで、画面のコードは触らない（どの画面も `MaterialTheme.typography.〇〇` を読んでいるため）。
+
+| | 内容 | 状態 |
+|---|---|---|
+| 61-A | 依存 `ui-text-google-fonts`（版は Compose BOM）＋ `res/values/font_certs.xml`（Google の証明書。Android Studio 同梱の `sdk-common.jar` から写した）＋ `fontProvider`（Claude） | ✅ 12-18 |
+| 61-B | `GoogleFont("…")` と `KotonowaFontFamily`（Normal / Medium / Bold） | ✅ 12-18（ユーザーの依頼で Claude が記入） |
+| 61-C | `Typography` の 15 種類を `base.〇〇.copy(fontFamily = …)` に | ✅ 12-18（ユーザーの依頼で Claude が記入） |
+| 61-D | 実機確認（全画面の文字が丸ゴシックになる） | ✅ 12-18（Claude が adb で操作、ユーザーがログインを担当） |
+
+- **61-D（12-18）。** Logcat の `FontLog` に「Download finished」が 2 回（太さ 2 本分）→ ログイン画面・カレンダー（升目の数字・太字の今日）・トーク画面（吹き出し・時刻）が丸ゴシックに。`FATAL` / `PERMISSION_DENIED` 0 件
+- 💡 入れ直したあとに開くと、なぜかログアウトしていた（原因は未確認。フォントとは無関係）
+
 ### Step 57：選んだ日付で作成画面を開く（ブランチ `feature/add-on-selected-date`、2026-12-14）
 
 **理由（ユーザーの要望）。** 升目で日付を選んで「＋」を押しても、作成画面がいつも今日の日付で開いて使いにくかった。
