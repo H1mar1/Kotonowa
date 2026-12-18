@@ -9,6 +9,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,13 +78,23 @@ class MainActivity : ComponentActivity() {
                 // Step 63-A：外側の Scaffold をやめた（Claude）。ここで時計の帯・ナビゲーションの帯の余白を空けると、
                 //   自分の Scaffold を持つ画面（カレンダー・チャットなど）がもう一度空けて、上下の余白が二重になっていた。
                 //   余白は各画面が自分で空ける：Scaffold のある画面は Scaffold が、無い画面は systemBarsPadding()（grammar §3-(177)）
-                KotonowaNavHost(
+                // Step 63-E：全画面の下に、テーマの背景色の台紙（Surface）を 1 枚敷く（形は Claude）。
+                //   Scaffold のある画面は Scaffold が背景を塗るが、無い画面（詳細・作成・ログインなど）は誰も塗らず、
+                //   窓（Activity）の既定の背景（灰色がかった白）が見えていた。ここで塗れば全画面がさくらの白に揃う
+                Surface(
+                    // TODO(63-E) 台紙の色。誰の：テーマ（MaterialTheme）の・色の一覧（colorScheme）の ／ 何か：背景（background）
+                    //   お手本：CalendarScreen の「閲覧のみ」の color = MaterialTheme.colorScheme.onSurfaceVariant（最後の名前だけ違う）
+                    color = MaterialTheme.colorScheme.background,
                     modifier = Modifier.fillMaxSize(),
-                    openChatCalendarId = chatToOpen,
-                    onChatOpened = { chatToOpen = null },
-                    openDmChatId = dmToOpen,
-                    onDmOpened = { dmToOpen = null },
-                )
+                ) {
+                    KotonowaNavHost(
+                        modifier = Modifier.fillMaxSize(),
+                        openChatCalendarId = chatToOpen,
+                        onChatOpened = { chatToOpen = null },
+                        openDmChatId = dmToOpen,
+                        onDmOpened = { dmToOpen = null },
+                    )
+                }
             }
         }
     }
