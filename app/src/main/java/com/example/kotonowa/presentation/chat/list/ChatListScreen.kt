@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.chat.list
 
+import com.example.kotonowa.presentation.common.AvatarIcon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -134,17 +135,14 @@ private fun RoomRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(16.dp),
         ) {
-            // グループ＝カレンダーの色の丸（作成画面の色選びと同じ変換。grammar §3-(115)）／ DM＝人の絵文字
-            val color = row.color
-            if (color != null) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color(color.toColorInt()),
-                    modifier = Modifier.size(16.dp),
-                ) {}
-            } else {
-                Text("👤", style = MaterialTheme.typography.labelMedium)
-            }
+            // Step 60：丸いアイコン（写真 → 絵文字 → 名前の頭文字。背景はグループ＝カレンダーの色／DM＝相手の色。Claude が書いた）
+            AvatarIcon(
+                photo = row.photoUrl,
+                emoji = row.iconEmoji,
+                color = row.color,
+                name = row.title,
+                size = 48.dp,
+            )
 
             // 右の 2 段。weight(1f) で丸の残りの幅を全部もらう（§3-(96)）
             Column(modifier = Modifier.weight(1f)) {

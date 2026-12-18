@@ -1,5 +1,9 @@
 package com.example.kotonowa.presentation.chat.room
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.example.kotonowa.presentation.common.AvatarIcon
+import com.example.kotonowa.domain.model.ChatProfile
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -112,7 +117,7 @@ private fun ChatRoomContent(
     // 「この発言を消しますか？」（Step 50。grammar §3-(149)）。
     // 確認中の発言（deleteTarget）があるときだけ出す。開く・閉じるは画面が持たず、頭脳の箱を見るだけ（Step 17 のピッカーと同じ）
     // TODO(50-D-3) 出す条件：状態の deleteTarget が null でないか（詳細画面の「errorMessage != null」と同じ形）
-    if (uiState.deleteTarget !=null) {
+    if (uiState.deleteTarget != null) {
         AlertDialog(
             // ダイアログの外や端末の「戻る」が押されたとき。［やめる］と同じ扱い
             onDismissRequest = onDismissDelete,
@@ -120,7 +125,10 @@ private fun ChatRoomContent(
             text = { Text("消した発言は元に戻せません。ほかのメンバーの画面からも消えます") },
             confirmButton = {
                 // TODO(50-D-4) 押されたら：呼び鈴 onConfirmDelete を（渡すだけなので () は付けない）。消している途中は押せない
-                TextButton(onClick = onConfirmDelete, enabled = !uiState.isDeleting) { Text("消す") }
+                TextButton(
+                    onClick = onConfirmDelete,
+                    enabled = !uiState.isDeleting
+                ) { Text("消す") }
             },
             dismissButton = {
                 TextButton(onClick = onDismissDelete) { Text("やめる") }
@@ -193,14 +201,25 @@ private fun ChatRoomContent(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(uiState.messages, key = { message -> message.id }) { message ->
+                    // Step 60：itemsIndexed は「何番目か（index）」も一緒にくれる版（grammar §3-(174)）。1 つ前の発言と比べるために使う
+                    itemsIndexed(
+                        uiState.messages,
+                        key = { _, message -> message.id }) { index, message ->
                         // TODO(49-D-7) 自分の発言か：この発言の送った人の uid が、状態の myUid と同じか（==）
                         val isMine = message.senderUid == uiState.myUid
                         // TODO(50-D-2) 長押しされたら：誰の：呼び鈴 onMessageLongPress を ／ 何をする：この発言（message）を添えて鳴らす
                         //   値を添えるので { } で包む（§1-(78) の②。49-E-6 の onClick = { onRoomClick(calendar.id) } と同じ形）
+                        // Step 60：同じ人が続けて送ったときは、2 つ目からアイコンと名前を省く（LINE と同じ）
+                        // TODO(60-C-2) 先頭（index が 0）か、1 つ前の発言（uiState.messages[index - 1]）の送った人の uid が、この発言と違うなら true
+                        //   「または」は ||（§5-㉒）。先頭を先に調べると、index - 1 が -1 になるときは右側を見ない（§4-(122) の ||）
+                        val showHeader =
+                            index == 0 || uiState.messages[index - 1].senderUid != message.senderUid
                         MessageBubble(
                             message = message,
                             isMine = isMine,
+                            // その人の今の名前とアイコン（無ければ null。画面は発言に写した名前で出す）
+                            profile = uiState.profiles[message.senderUid],
+                            showHeader = showHeader,
                             onLongPress = { onMessageLongPress(message) },
                             onAttachmentClick = onAttachmentClick,   // Step 53-D：型が同じ (String) -> Unit なのでそのまま手渡す（§1-(78) の①）
                         )
@@ -221,6 +240,8 @@ private fun ChatRoomContent(
 private fun MessageBubble(
     message: ChatMessage,
     isMine: Boolean,
+    profile: ChatProfile?,   // Step 60：その人の今の名前とアイコン
+    showHeader: Boolean,     // Step 60：アイコンと名前を出すか（同じ人が続けて送った 2 つ目からは false）
     onLongPress: () -> Unit,
     onAttachmentClick: (String) -> Unit,
 ) {
@@ -230,13 +251,29 @@ private fun MessageBubble(
         //   if は「答えを返す式」として使える（grammar §5-㊳。38-B の色の出し分けと同じ形：if (条件) A else B）
         horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start,
     ) {
+        // Step 60：相手の発言の左に丸いアイコン（Claude が書いた）。続けて送った 2 つ目からは、同じ幅の空きだけ置いて吹き出しの位置を揃える
+        if (!isMine) {
+            if (showHeader) {
+                AvatarIcon(
+                    photo = profile?.photoUrl,
+                    emoji = profile?.iconEmoji,
+                    color = profile?.iconColor,
+                    name = profile?.name ?: message.senderName,
+                    size = 36.dp,
+                )
+            } else {
+                Spacer(Modifier.width(36.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+        }
         Column(
             horizontalAlignment = if (isMine) Alignment.End else Alignment.Start,
         ) {
             // 他の人の発言だけ、上に小さく名前（自分の発言に自分の名前は要らない）
-            if (!isMine) {
+            if (!isMine && showHeader) {
                 Text(
-                    message.senderName,
+                    // Step 60：今の名前（表に無ければ、発言に写した名前）
+                    profile?.name ?: message.senderName,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -266,7 +303,7 @@ private fun MessageBubble(
                             attachment = attachment,
                             // TODO(53-D-1) 押されたら：誰の：呼び鈴 onAttachmentClick を ／ 何をする：この写しの予定の id（attachment.itemId）を添えて鳴らす
                             //   値を添えるので { } で包む（§1-(78) の②。すぐ上の onLongPress = { onMessageLongPress(message) } と同じ形）
-                            onClick = {onAttachmentClick(attachment.itemId)},
+                            onClick = { onAttachmentClick(attachment.itemId) },
                             // 53-H：カードの上でも長押しで「消しますか？」を出す（自分の発言だけ。Claude が足した）。
                             //   カードは自分で押されたことを受け取るので、吹き出しの長押しまで届かず、一言の無い発言を消せなかった
                             onLongPress = if (isMine) onLongPress else null,
@@ -275,7 +312,10 @@ private fun MessageBubble(
                     // 一言。予定だけ貼って一言を添えなかった発言は本文が空なので、空の行を出さない
                     // TODO(53-D-2) 出す条件：この発言の本文（message.text）が「空白だけではない」か（49-D の［送信］の enabled の input.isNotBlank() と同じ係）
                     if (message.text != "") {
-                        Text(message.text, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                        Text(
+                            message.text,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
                     }
                 }
             }
@@ -294,7 +334,11 @@ private fun MessageBubble(
  * 中身は貼った時点の写し（ChatAttachment）なので、予定を読みに行かずに描ける。
  */
 @Composable
-private fun AttachmentCard(attachment: ChatAttachment, onClick: () -> Unit, onLongPress: (() -> Unit)?) {
+private fun AttachmentCard(
+    attachment: ChatAttachment,
+    onClick: () -> Unit,
+    onLongPress: (() -> Unit)?
+) {
     // 押す（詳細へ）と長押し（消す確認）の両方を受け取るため、押せる版の Card ではなく combinedClickable を付ける（grammar §3-(149)。53-H で Claude が変えた）。
     // onLongPress が null（他の人の発言）なら長押しには何もしない
     Card(
@@ -308,7 +352,7 @@ private fun AttachmentCard(attachment: ChatAttachment, onClick: () -> Unit, onLo
             // TODO(53-D-3) ラベルの文字：この写しがタスクなら（attachment.isTask）"📋 タスク"、そうでなければ "📅 予定"
             //   if を「答えを返す式」として使う（§5-(68)。すぐ上の MessageBubble の if (isMine) A else B と同じ形）
             Text(
-                if(attachment.isTask) "📝タスク" else "🗓️予定",
+                if (attachment.isTask) "📝タスク" else "🗓️予定",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -469,7 +513,9 @@ private fun AttachmentPickerSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
-                    items(candidates, key = { candidate -> candidate.attachment.itemId }) { candidate ->
+                    items(
+                        candidates,
+                        key = { candidate -> candidate.attachment.itemId }) { candidate ->
                         PickerRow(
                             candidate = candidate,
                             // TODO(53-F-9) 押されたら：誰の：呼び鈴 onPick を ／ 何をする：この行の写し（candidate.attachment）を添えて鳴らす
@@ -494,7 +540,12 @@ private fun PickerRow(candidate: AttachCandidate, onClick: () -> Unit) {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(attachment.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                attachment.title,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Text(attachment.toCardWhenText(), style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -525,7 +576,14 @@ private val PREVIEW_MESSAGES = listOf(
         "test@example.com",
         "この会議です",
         Instant.parse("2026-11-24T06:03:00Z"),
-        attachment = ChatAttachment("e1", "c1", "定例会議", false, Instant.parse("2026-11-25T05:00:00Z"), false),
+        attachment = ChatAttachment(
+            "e1",
+            "c1",
+            "定例会議",
+            false,
+            Instant.parse("2026-11-25T05:00:00Z"),
+            false
+        ),
     ),
     ChatMessage(
         "5",
@@ -533,7 +591,14 @@ private val PREVIEW_MESSAGES = listOf(
         "tester",
         "",
         Instant.parse("2026-11-24T06:04:00Z"),
-        attachment = ChatAttachment("t1", "c1", "資料を印刷", true, Instant.parse("2026-11-25T14:59:00Z"), false),
+        attachment = ChatAttachment(
+            "t1",
+            "c1",
+            "資料を印刷",
+            true,
+            Instant.parse("2026-11-25T14:59:00Z"),
+            false
+        ),
     ),
 )
 
@@ -622,7 +687,14 @@ private fun ChatRoomAttachingPreview() {
                 messages = PREVIEW_MESSAGES,
                 myUid = "me",
                 isLoading = false,
-                pendingAttachment = ChatAttachment("e1", "c1", "定例会議", false, Instant.parse("2026-11-25T05:00:00Z"), false),
+                pendingAttachment = ChatAttachment(
+                    "e1",
+                    "c1",
+                    "定例会議",
+                    false,
+                    Instant.parse("2026-11-25T05:00:00Z"),
+                    false
+                ),
             ),
             onInputChange = {},
             onSend = {},
@@ -644,13 +716,34 @@ private fun ChatRoomAttachingPreview() {
 private fun AttachmentPickerRowsPreview() {
     // ModalBottomSheet は Preview で開かないので、中の行だけ並べて見る
     KotonowaTheme {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             PickerRow(
-                AttachCandidate(ChatAttachment("e1", "c1", "定例会議", false, Instant.parse("2026-11-25T05:00:00Z"), false), "school"),
+                AttachCandidate(
+                    ChatAttachment(
+                        "e1",
+                        "c1",
+                        "定例会議",
+                        false,
+                        Instant.parse("2026-11-25T05:00:00Z"),
+                        false
+                    ), "school"
+                ),
                 onClick = {},
             )
             PickerRow(
-                AttachCandidate(ChatAttachment("t1", "me", "資料を印刷", true, Instant.parse("2026-11-25T14:59:00Z"), false), "マイカレンダー"),
+                AttachCandidate(
+                    ChatAttachment(
+                        "t1",
+                        "me",
+                        "資料を印刷",
+                        true,
+                        Instant.parse("2026-11-25T14:59:00Z"),
+                        false
+                    ), "マイカレンダー"
+                ),
                 onClick = {},
             )
         }

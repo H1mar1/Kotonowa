@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.chat.room
 
+import com.example.kotonowa.domain.model.ChatProfile
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -84,6 +85,7 @@ class ChatRoomViewModel @Inject constructor(
     init {
         loadTitle()
         observeMessages()
+        observeProfiles()
         // TODO(53-G-4) 貼る予定の id があれば（null でなければ）、その予定を読んで札に置く（下の loadAttachment を、その id で呼ぶ）
         //   Step 19-C の編集画面と同じ形：if (itemId != null) load(itemId)（if の中では ? が外れた String として渡せる）
         if (attachItemId != null) loadAttachment(attachItemId)
@@ -100,6 +102,49 @@ class ChatRoomViewModel @Inject constructor(
             //   形は loadTitle の calendarRepository.getCalendar(…).onSuccess { calendar -> … } と同じ。{ } の中は setAttachment(…) の 1 行
             scheduleRepository.getItem(itemId)
                 .onSuccess { item -> setAttachment(item.toChatAttachment()) }
+        }
+    }
+
+    /**
+     * Step 60：発言の横に出す「今の名前とアイコン」を集める。
+     * グループは名簿を見張る（誰かが名前を変えたら、関数が名簿の行を書き換え、ここに流れてくる）。
+     * DM は部屋を 1 回読む（相手は 1 人だけで、開いている間に変わることは少ないため。loadTitle と同じ考え方）。
+     * 読めなくても話はできるので、失敗は画面に出さない
+     */
+    private fun observeProfiles() {
+        viewModelScope.launch {
+            when (roomId) {
+                is ChatRoomId.Group -> runCatching {
+                    calendarRepository.observeMembers(roomId.calendarId).collect { members ->
+                        // 名簿の並びを「uid → プロフィール」の表にする（grammar §4-(173) の associate）
+                        val profiles = members.associate { member ->
+                            // TODO(60-C-1) 「この人の uid」to「この人の ChatProfile」の組を作る
+                            //   名前は メンバー画面と同じ並び（member.displayName ?: member.email ?: "（名前未登録）"。34-C の MemberItem.name と同じ）
+                            //   アイコンの 3 つは member.photoUrl / member.iconEmoji / member.iconColor（60-A-1 で足した名前）
+                            member.uid to ChatProfile(
+                                name = member.displayName ?: member.email ?: "（名前未登録）",
+                                photoUrl = member.photoUrl,
+                                iconEmoji = member.iconEmoji,
+                                iconColor = member.iconColor,
+                            )
+                        }
+                        _uiState.update { it.copy(profiles = profiles) }
+                    }
+                }
+
+                is ChatRoomId.Direct -> {
+                    val uid = myUid ?: return@launch
+                    val chat = chatRepository.getDirectChat(roomId.chatId, uid).getOrNull() ?: return@launch
+                    // DM の相手 1 人分だけの表（自分の発言には名前もアイコンも出さないので、自分の分は要らない。Claude が書いた）
+                    val profile = ChatProfile(
+                        name = chat.otherName,
+                        photoUrl = chat.otherPhotoUrl,
+                        iconEmoji = chat.otherIconEmoji,
+                        iconColor = chat.otherIconColor,
+                    )
+                    _uiState.update { it.copy(profiles = mapOf(chat.otherUid to profile)) }
+                }
+            }
         }
     }
 
