@@ -1767,6 +1767,21 @@ AsyncImage(
 
 `Image(…)` はアプリに入っている絵（`painterResource`）を出す部品で、ネットの画像は出せない。だから Coil を使う。
 
+### (174) 何番目かも一緒にもらう `itemsIndexed(並び) { index, 1 つ分 -> }`（2026-12-18、Step 60 で追記）
+
+```kotlin
+itemsIndexed(uiState.messages, key = { _, message -> message.id }) { index, message ->
+    val showHeader = index == 0 || uiState.messages[index - 1].senderUid != message.senderUid
+}
+```
+
+| 部品 | 意味 |
+|---|---|
+| `items(並び) { 1 つ分 -> }`（今まで） | 1 つずつ描く。何番目かは分からない |
+| `itemsIndexed(並び) { index, 1 つ分 -> }` | 何番目か（`index`。0 から数える）も一緒にくれる |
+| `key = { _, message -> message.id }` | 目印の決め方。`itemsIndexed` は 2 つ（番号と 1 つ分）を渡してくるので、使わない番号は `_`（受け取るけど使わない印）にする |
+| `並び[index - 1]` | 1 つ前のもの。`index` が 0 のときは -1 になって落ちるので、先に `index == 0 ||` で止める（§4-(122) の `||` は左が「はい」なら右を見ない） |
+
 ## §4 その他
 
 ### ⑮ `?:` — エルビス演算子
@@ -3491,6 +3506,23 @@ val initialDate: LocalDate? = savedStateHandle.get<String>("date")?.let { LocalD
 
 **住所に載せられるのは文字だけ**なので、渡すときに文字にして、受け取った側で日付に戻す。
 `toString()` と `parse()` は同じ形（ISO）を使うので、行って戻ってくると同じ日付になる。
+
+### (173) 並びを「見出し → 中身」の表にする `並び.associate { 1 つ分 -> 見出し to 中身 }`（2026-12-18、Step 60 で追記）
+
+```kotlin
+val profiles: Map<String, ChatProfile> = members.associate { member ->
+    member.uid to ChatProfile(name = …, photoUrl = …, …)
+}
+profiles[message.senderUid]   // 見出し（uid）で引く。無ければ null（§4-(156)）
+```
+
+| 部品 | 意味 |
+|---|---|
+| `associate { … }` | 並びの 1 つずつから「見出し to 中身」の組を作り、全部を 1 つの表（`Map`）にまとめる |
+| `見出し to 中身` | 組の作り方（§4-㉟ の `mapOf` と同じ） |
+
+**なぜ表にするのか。** 発言は何十個もあり、それぞれ「送った人の今の名前」が要る。並びのままだと発言ごとに `firstOrNull { }` で探し直すことになるが、
+表にしておけば `表[uid]` の 1 回で引ける（Step 52 の `lastReadAt[readKey]` と同じ）。
 
 ## §5 判定（条件分岐）
 

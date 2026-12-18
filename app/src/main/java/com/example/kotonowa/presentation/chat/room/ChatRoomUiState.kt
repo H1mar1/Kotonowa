@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.chat.room
 
+import com.example.kotonowa.domain.model.ChatProfile
 import com.example.kotonowa.domain.model.ChatAttachment
 import com.example.kotonowa.domain.model.ChatMessage
 
@@ -25,6 +26,9 @@ data class ChatRoomUiState(
     // TODO(49-D-1) 発言の並び。型は ChatMessage の並び、最初は空の並び（TaskListUiState の rows と同じ形）
     val messages: List<ChatMessage> = emptyList(),
     val myUid: String? = null,
+    // Step 60：uid → その人の今の名前とアイコン（グループ＝名簿の行、DM＝部屋の memberNames・memberIcons）。
+    //   発言の横に出す。表に無い人（抜けた人など）は、発言に写した名前（senderName）と頭文字で出す
+    val profiles: Map<String, ChatProfile> = emptyMap(),
     // TODO(49-D-2) 入力欄の文字。最初は何も打っていない（空の文字）
     val input: String = "",
     val isSending: Boolean = false,

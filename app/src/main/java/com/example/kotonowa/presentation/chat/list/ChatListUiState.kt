@@ -25,6 +25,9 @@ data class ChatListRow(
     // TODO(52-C-1) 読んでいない発言があるか。〔型〕は「はい／いいえ」（Step 38-B の canEdit と同じ〔型〕）
     //   既定値（= …）は付けない。作る場所（頭脳の 2 か所・Preview）で渡し忘れたら、ビルドが止めてくれる（Step 38-B と同じ考え方）
     val hasUnread: Boolean,
+    // Step 60：左の丸いアイコン（グループ＝グループの写真・絵文字／DM＝相手の写真・絵文字）。color はその背景
+    val photoUrl: String? = null,
+    val iconEmoji: String? = null,
 )
 
 /**

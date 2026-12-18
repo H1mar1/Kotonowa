@@ -23,4 +23,8 @@ data class DirectChat(
     //   本文は「文字、または無し」、時刻は「Instant、または無し」の型（ChatRoomUiState の errorMessage と同じ「? 付き」）
     val lastMessageText: String?,
     val lastMessageAt: Instant?,
+    // Step 60：相手のアイコン（関数が部屋の memberIcons に写したもの）。トーク一覧の行とトーク画面に出す（Claude が書いた）
+    val otherPhotoUrl: String? = null,
+    val otherIconEmoji: String? = null,
+    val otherIconColor: String? = null,
 )

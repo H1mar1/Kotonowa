@@ -369,6 +369,10 @@ private fun DocumentSnapshot.toDirectChat(myUid: String): DirectChat {
     // uid → 名前 の表。表（Map）にも専用の取り出し口が無いので as? で受ける（grammar §4-(151)）
     val memberNames = get(FIELD_MEMBER_NAMES) as? Map<*, *>
 
+    // Step 60：uid → アイコン（photoUrl・iconEmoji・iconColor の小さな表）の表。関数 fillDirectChatIcons / syncProfileToRooms が書く。
+    //   表の中に表が入っているので、相手の分を取り出したあと、もう一度 as? Map<*, *> で「表として」受ける（Claude が書いた）
+    val otherIcon = (get("memberIcons") as? Map<*, *>)?.get(otherUid) as? Map<*, *>
+
     return DirectChat(
         id = id,
         otherUid = otherUid,
@@ -379,6 +383,11 @@ private fun DocumentSnapshot.toDirectChat(myUid: String): DirectChat {
         //   時刻 … getTimestamp(名札)?.toDate()?.toInstant()（toChatMessage の createdAt から ESTIMATE と最後の ?: を抜いた形）
         lastMessageText = getString(FIELD_LAST_MESSAGE_TEXT),
         lastMessageAt = getTimestamp(FIELD_LAST_MESSAGE_AT)?.toDate()?.toInstant(),
+        // TODO(60-A-3) 相手のアイコンの 3 つ。小さな表〔箱〕otherIcon から名札で引き、文字として受ける（無ければ null）
+        //   お手本：すぐ上の otherName = memberNames?.get(otherUid) as? String（?: から後ろは要らない。名札は "photoUrl" など）
+        otherPhotoUrl = otherIcon?.get("photoUrl") as? String,
+        otherIconEmoji = otherIcon?.get("iconEmoji") as? String,
+        otherIconColor = otherIcon?.get("iconColor") as? String,
     )
 }
 
@@ -394,4 +403,7 @@ private fun DocumentSnapshot.toGroupChat(): GroupChat = GroupChat(
     //   toDirectChat の最後の 2 行（lastMessageText = … / lastMessageAt = …）とそっくり同じ。名札〔箱〕も同じものを使う
     lastMessageText = getString(FIELD_LAST_MESSAGE_TEXT),
     lastMessageAt = getTimestamp(FIELD_LAST_MESSAGE_AT)?.toDate()?.toInstant(),
+    // Step 60：グループのアイコン（Step 59。toCalendar と同じ名札。Claude が書いた）
+    photoUrl = getString("photoUrl"),
+    iconEmoji = getString("iconEmoji"),
 )

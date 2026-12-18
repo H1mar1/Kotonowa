@@ -25,4 +25,7 @@ data class GroupChat(
     //   〔型〕の欄：本文は String に「無し」の印 ?、時刻は Instant に ?
     val lastMessageText: String?,
     val lastMessageAt: Instant?,
+    // Step 60：グループのアイコン（Step 59 でカレンダーに足した写真と絵文字）。トーク一覧の行に出す（Claude が書いた）
+    val photoUrl: String? = null,
+    val iconEmoji: String? = null,
 )

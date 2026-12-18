@@ -82,6 +82,9 @@ class ChatListViewModel @Inject constructor(
                             lastMessageAt = group.lastMessageAt,
                             // 表から、このトークの見出しで「最後に読んだ時刻」を引く（無ければ null。grammar §4-(156)）→ isUnread〔係〕で比べる
                             hasUnread = isUnread(group.lastMessageAt, lastReadAt[roomId.readKey]),   // isUnread は domain/model/ChatUnread.kt（52-D で引っ越し）
+                            // TODO(60-B-1) Step 60：グループのアイコン。〔箱〕group の写真と絵文字（60-A で GroupChat に足した名前）
+                            photoUrl = group.photoUrl,
+                            iconEmoji = group.iconEmoji,
                         )
                     }
 
@@ -94,12 +97,16 @@ class ChatListViewModel @Inject constructor(
                             roomId = roomId,
                             // TODO(51-H-9) 行の名前。DM では相手の名前（DirectChat の箱の名前は 51-A で付けた otherName）
                             title = chat.otherName,
-                            color = null, // DM は色を持たない（画面は人の絵文字を出す）
+                            // Step 60：DM は相手のアイコンの背景色（相手が選んだ色。無ければ null で、画面はテーマの色）
+                            color = chat.otherIconColor,
                             lastMessageText = chat.lastMessageText,
                             lastMessageAt = chat.lastMessageAt,
                             // TODO(52-C-5) 未読か。誰の：この頭脳の ／ 何をする：isUnread〔係〕で、この DM の最後の発言の時刻と、表から引いた最後に読んだ時刻を比べる
                             //   上の groupRows の hasUnread = … と同じ形。group〔箱〕が chat〔箱〕に変わるだけ（roomId はこの枝の〔箱〕をそのまま使う）
                             hasUnread = isUnread(chat.lastMessageAt, lastReadAt[roomId.readKey]),
+                            // TODO(60-B-2) Step 60：相手のアイコン。〔箱〕chat の相手の写真と絵文字（60-A で DirectChat に足した名前）
+                            photoUrl = chat.otherPhotoUrl,
+                            iconEmoji = chat.otherIconEmoji,
                         )
                     }
 

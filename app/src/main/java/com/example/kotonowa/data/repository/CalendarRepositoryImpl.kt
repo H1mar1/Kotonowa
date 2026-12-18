@@ -205,7 +205,11 @@ class CalendarRepositoryImpl @Inject constructor(
     }
 
     // Step 59：お手本は ProfileRepositoryImpl.updateProfile の ② と同じ形（書く場所が名刺ではなく部屋の書類なだけ）
-    override suspend fun updateCalendarProfile(calendarId: String, name: String, iconEmoji: String?): Result<Unit> = try {
+    override suspend fun updateCalendarProfile(
+        calendarId: String,
+        name: String,
+        iconEmoji: String?
+    ): Result<Unit> = try {
         // TODO(59-A-3) 部屋の書類（calendars/{calendarId}）の 2 項目を書き換える。名札は "name" と "iconEmoji"、値は引数の name / iconEmoji
         //   ルールが「書き換えてよいのは name・photoUrl・iconEmoji だけ」と決めているので、update（あるものを書き換える）を使う
         //   形：firestore.collection(COLLECTION_CALENDARS).document(calendarId).update(mapOf(…)).await()
@@ -218,18 +222,19 @@ class CalendarRepositoryImpl @Inject constructor(
     }
 
     // Step 59：お手本は ProfileRepositoryImpl.uploadPhoto（Claude が書いた）
-    override suspend fun uploadCalendarIcon(calendarId: String, jpeg: ByteArray): Result<Unit> = try {
-        // Storage のルール（storage.rules）の match /calendars/{calendarId}/icon.jpg と同じ形
-        val ref = storage.reference.child("calendars/$calendarId/icon.jpg")
-        ref.putBytes(jpeg, storageMetadata { contentType = "image/jpeg" }).await()
-        val url = ref.downloadUrl.await()
-        firestore.collection(COLLECTION_CALENDARS).document(calendarId)
-            .update(mapOf("photoUrl" to url.toString()))
-            .await()
-        Result.success(Unit)
-    } catch (e: Exception) {
-        Result.failure(e)
-    }
+    override suspend fun uploadCalendarIcon(calendarId: String, jpeg: ByteArray): Result<Unit> =
+        try {
+            // Storage のルール（storage.rules）の match /calendars/{calendarId}/icon.jpg と同じ形
+            val ref = storage.reference.child("calendars/$calendarId/icon.jpg")
+            ref.putBytes(jpeg, storageMetadata { contentType = "image/jpeg" }).await()
+            val url = ref.downloadUrl.await()
+            firestore.collection(COLLECTION_CALENDARS).document(calendarId)
+                .update(mapOf("photoUrl" to url.toString()))
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
 
     // Step 59：お手本は ProfileRepositoryImpl.removePhoto（通行証が無いぶん短い）
     override suspend fun removeCalendarIcon(calendarId: String): Result<Unit> = try {
@@ -309,4 +314,9 @@ private fun DocumentSnapshot.toCalendarMember(): CalendarMember = CalendarMember
     // TODO(46-E-2) 名前とメールも読む。Step 46 より前の行には無いので ?: throw を付けない（invitedBy と同じ形）
     displayName = getString("displayName"),
     email = getString("email"),
+    // TODO(60-A-2) Step 60：アイコンの 3 つも読む。無いことがあるので ?: throw を付けない（すぐ上の 2 行と同じ形）
+    //   名札は "photoUrl"・"iconEmoji"・"iconColor"
+    photoUrl = getString("photoUrl"),
+    iconEmoji = getString("iconEmoji"),
+    iconColor = getString("iconColor"),
 )

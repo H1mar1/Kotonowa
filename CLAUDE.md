@@ -1083,7 +1083,7 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 |---|---|---|
 | 58 | 自分のプロフィール（名前・アイコン）＋ Storage の準備＋関数で名簿・DM へ書き写す | ✅ 12-18 |
 | 59 | グループの名前・アイコン | ✅ 12-18 |
-| 60 | トーク画面・トーク一覧にアイコン | |
+| 60 | トーク画面・トーク一覧にアイコン | ✅ 12-18 |
 
 #### Step 58 の内訳
 
@@ -1119,6 +1119,19 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
   ユーザーが Google Cloud の IAM（`https://console.cloud.google.com/iam-admin/iam?project=kotonowa-3b2fb`）→［アクセスを許可］で付与 → **2〜3 分後に**通った。自分の写真（`users/{uid}/avatar.jpg`）は Firestore を読まないので最初から通っていた
 - **実機確認（12-18。Claude が adb で操作）。** `+tester` で school2（閲覧者）のメンバー画面 → 上に「S school2」、［編集］なし。school（編集者）→［編集］あり → 🌸 で保存 → 上の行が 🌸。写真で保存 → 許可の付与後に通り、上の行が写真に。`PERMISSION_DENIED` 0 件
 - 💡 今の school のアイコンは試し用の写真（白っぽいスクリーンショット）。Step 60 の確認のあとで差し替えてよい
+
+#### Step 60 の内訳（トーク画面・トーク一覧にアイコン）
+
+| | 内容 | 状態 |
+|---|---|---|
+| 60-A | `CalendarMember` にアイコンの 3 つ＋名簿の行・DM の部屋（`memberIcons`）から読む | ✅ 12-18（60-A-3 の直しは Claude） |
+| 60-B | トーク一覧の行の丸（グループ＝カレンダーのアイコン／DM＝相手のアイコン） | ✅ 12-18 |
+| 60-C | トーク画面：相手の発言の左にアイコンと今の名前（`ChatProfile`。グループは名簿を見張る・DM は部屋を 1 回読む）、続けて送ったら省く（`showHeader`） | ✅ 12-18（60-C-2 は答えを見て記入） |
+
+- 60-A-3 で踏んだところ：`memberNames?.get(otherIcon) as? String`（名前の表から、アイコンの表そのものを見出しにして引いた。**ビルドが通り**、いつも `null` で DM の相手のアイコンが出ない → `otherIcon?.get("photoUrl")`）
+- 60-C-2：`index == 0 || uiState.messages[index - 1].senderUid != message.senderUid`。`index == 0` を左に置かないと先頭で `[-1]` を見て落ちる（§4-(122)）
+- **実機確認（12-18。Claude が adb で操作、ユーザーがログインを担当）。** `+tester` で：一覧の school に写真、DM に「T」（test はアイコン未設定）、school のトークで test の発言に「T」＋名前・続けた 2 つ目は省かれる。
+  test で：一覧の DM の行が「Tester2」＋写真、school と DM のトークで `+tester` の発言の左に写真と今の名前「Tester2」（送ったときの名前ではない）・続けた 2 つ目は省かれる。`PERMISSION_DENIED` / `FATAL` 0 件。エミュレータは test でログイン中。**これで Step 58〜60（プロフィールとアイコン）は完了。**
 
 
 ### Step 57：選んだ日付で作成画面を開く（ブランチ `feature/add-on-selected-date`、2026-12-14）
