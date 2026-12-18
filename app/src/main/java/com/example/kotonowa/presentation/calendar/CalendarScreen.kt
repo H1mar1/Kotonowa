@@ -418,7 +418,8 @@ internal fun ScheduleItemRow(
 }
 
 
-private val DISPLAY_FORMATTER = DateTimeFormatter.ofPattern("M/d(E) HH:mm")
+// TODO(64-A) 曜日を日本語で出す。2 つ目に「日本語で」の印を渡す（すぐ下の SELECTED_DATE_FORMATTER と同じ。grammar §3-(178)）
+private val DISPLAY_FORMATTER = DateTimeFormatter.ofPattern("M/d(E) HH:mm", Locale.JAPAN)
 
 private fun Instant.toDisplayText(): String =
     atZone(ZoneId.systemDefault()).format(DISPLAY_FORMATTER)
@@ -428,7 +429,8 @@ private val TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm")
 private fun Instant.toTimeText(): String =
     atZone(ZoneId.systemDefault()).format(TIME_FORMATTER)
 
-private val DATE_FORMATTER = DateTimeFormatter.ofPattern("M/d(E)")
+// TODO(64-A) 曜日を日本語で（CalendarScreen の 64-A と同じ）
+private val DATE_FORMATTER = DateTimeFormatter.ofPattern("M/d(E)", Locale.JAPAN)
 
 // Step 63-C：一覧の見出し「12月18日(金)」の型紙（Claude）。端末の言語が英語でも曜日を日本語で出すため Locale.JAPAN を渡す
 private val SELECTED_DATE_FORMATTER = DateTimeFormatter.ofPattern("M月d日(E)", Locale.JAPAN)
