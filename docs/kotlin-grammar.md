@@ -1812,6 +1812,29 @@ val Typography = Typography(
 **`Typography` が 2 回出てくる。** `val Typography = Typography(…)` の左は**自分で付けた〔箱〕の名前**、右は Material3 の〔型〕の名前（`( )` で値を作る）。
 同じ綴りだが別物で、`Theme.kt` の `typography = Typography` は左の〔箱〕を渡している（`=` の左の `typography` は小文字で、`MaterialTheme` の引数の名前）。
 
+### (176) アプリ全体の色を決める — `Color(0xFF…)` / `lightColorScheme` / `dynamicColor`（2026-12-18、Step 62 で追記）
+
+```kotlin
+val LightPrimary = Color(0xFFB05A6E)                       // Color.kt：色を 1 つ作って〔箱〕に入れる
+private val LightColorScheme = lightColorScheme(
+    primary = LightPrimary,                                // 役割 = 色
+)
+fun KotonowaTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor: Boolean = false, …)
+```
+
+| 部品 | 意味 |
+|---|---|
+| `0xFFB05A6E` | 色を表す**数**。`0x` は「ここから 16 進数（0〜9 と A〜F で数える数）」の合図。続く 8 文字は 2 文字ずつ「不透明さ・赤・緑・青」。`FF` は「まったく透けない」で、残りの `B05A6E` が Web でよく見る色コード `#B05A6E` と同じ |
+| `Color(0xFF…)` | その数から画面の色を作る。§3-(115) の `Color(hex.toColorInt())` は「文字の色コード」から作る版で、こちらは数を直接書く版 |
+| `lightColorScheme(primary = …, …)` | Material3 の**色の役割**（主役 `primary`・背景 `background`・面 `surface` など）に、色を割り当てた一覧表。画面の `MaterialTheme.colorScheme.primary` はここから来る。`darkColorScheme` はダークモード用 |
+| `on〇〇` | 「〇〇の上に乗せる文字の色」。背景と文字は必ずペアで使う（Step 16-D-3-d） |
+| `〇〇Container` | 〇〇より**うすい**版。吹き出しやバッジのように面積の広いところに使う |
+| `isSystemInDarkTheme()` | 端末がダークモードかを調べる〔係〕。既定値（§7-(57)）に書いてあるので、呼ぶ側は省略できる |
+| `dynamicColor` | Android 12 以上で**壁紙から色を取る**仕組み（Dynamic Color）を使うか。`true` だと端末ごとに色が変わり、`lightColorScheme` で決めた色は使われない |
+
+**左右の名前。** `primary = LightPrimary` の左は `lightColorScheme` の**引数の名前**（Material3 が決めた役割）、右は Color.kt で作った〔箱〕。
+左右を取り違えてもどちらも `Color` なので**ビルドが通る**（Step 19-D の 3 行と同じ）。たとえば `onPrimary = LightPrimary` にすると、ボタンの文字がボタンと同じ色になって見えなくなる。
+
 ## §4 その他
 
 ### ⑮ `?:` — エルビス演算子
