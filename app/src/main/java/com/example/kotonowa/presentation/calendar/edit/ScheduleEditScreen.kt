@@ -4,6 +4,8 @@ import java.util.Locale
 import androidx.compose.foundation.layout.systemBarsPadding
 import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +20,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -81,6 +84,8 @@ fun ScheduleEditScreen(
         onTitleChange = viewModel::onTitleChange,
         onDescriptionChange = viewModel::onDescriptionChange,
         onAllDayChange = viewModel::onAllDayChange,
+        // TODO(65-B-5) 印が選ばれたら：頭脳の onMarkChange を、見た目係にそのまま手渡す（すぐ上の行と同じ形）
+        onMarkChange = viewModel::onMarkChange,
         onStartDateClick = { viewModel.onPickerOpen(PickerTarget.START_DATE) },
         onStartTimeClick = { viewModel.onPickerOpen(PickerTarget.START_TIME) },
         onEndDateClick = { viewModel.onPickerOpen(PickerTarget.END_DATE) },
@@ -122,6 +127,7 @@ private fun ScheduleEditContent(
     onTitleChange: (String) -> Unit,
     onDescriptionChange: (String) -> Unit,
     onAllDayChange: (Boolean) -> Unit,
+    onMarkChange: (String?) -> Unit,   // Step 65（Claude）
     onStartDateClick: () -> Unit,
     onStartTimeClick: () -> Unit,
     onEndDateClick: () -> Unit,
@@ -146,8 +152,10 @@ private fun ScheduleEditContent(
     modifier: Modifier = Modifier,
 ) {
     Column(
+        // Step 65（Claude）：印の行が増えて［保存］が画面の下にはみ出したので、縦にスクロールできるようにした（grammar §3-(179)）
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -217,6 +225,11 @@ private fun ScheduleEditContent(
                     showTime = !uiState.allDay,
                     onDateClick = onEndDateClick,
                     onTimeClick = onEndTimeClick,
+                )
+                // Step 65：升目に出す印を選ぶ（部品は Claude）。予定のときだけ出す
+                MarkPicker(
+                    selected = uiState.mark,
+                    onSelect = onMarkChange,
                 )
             }
 
@@ -527,6 +540,7 @@ private fun ScheduleEditContentPreview() {
             onTitleChange = {},
             onDescriptionChange = {},
             onAllDayChange = {},
+            onMarkChange = {},
             onStartDateClick = {},
             onStartTimeClick = {},
             onEndDateClick = {},
@@ -549,5 +563,37 @@ private fun ScheduleEditContentPreview() {
             onSaveClick = {},
             onNavigateBack = {},
         )
+    }
+}
+
+/** Step 65：予定の印の候補（升目に出す絵文字）。Claude が選んだ 16 個 */
+private val EVENT_MARKS = listOf(
+    "🎂", "🎉", "❤️", "⭐", "🏥", "💇", "🍽️", "☕",
+    "🛒", "✈️", "🚃", "💼", "🏫", "📚", "⚽", "🎵",
+)
+
+/**
+ * Step 65：印を選ぶ部品（Claude が書いた）。先頭が「●」（印なし ＝ null）、続けて候補 16 個を 6 個ずつ並べる。
+ * プロフィールの絵文字選び（IconPicker）と同じく FilterChip。選ばれているものに ✓ が付く。
+ */
+@Composable
+private fun MarkPicker(
+    selected: String?,
+    onSelect: (String?) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("カレンダーの印", style = MaterialTheme.typography.titleSmall)
+        // 「印なし」も選べるよう、先頭に null を 1 つ足した並びにする（List<String?>。§4-⑯）
+        (listOf<String?>(null) + EVENT_MARKS).chunked(6).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { mark ->
+                    FilterChip(
+                        selected = selected == mark,
+                        onClick = { onSelect(mark) },
+                        label = { Text(mark ?: "●") },
+                    )
+                }
+            }
+        }
     }
 }

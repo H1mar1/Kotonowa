@@ -206,6 +206,11 @@ Phase2 のUI実装時に、必要なメッセージが出揃ってからまと�
   - **過去の発言も今の名前・アイコン**で出す。発言に写した名前ではなく、名簿の行（グループ）・DM の部屋に写した「今の」プロフィールを見る。名前・アイコンを変えたら、Cloud Functions が入っている全部の名簿の行と DM の部屋へ書き写す
   - 写真は端末で 256px に縮めてから **Firebase Storage** に置く（`users/{uid}/avatar.jpg`・`calendars/{id}/icon.jpg`）。読めるのはログインしている人、書けるのは本人／そのカレンダーのオーナー・編集者（Storage のルール）
   - 名前を変えるときはログインの通行証（Firebase Auth）の名前も変える（名簿の行・発言のルールが通行証の名前と照合しているため）
+- **予定ごとの印（Step 65。2026-12-18 にユーザーが選択）**
+  - 作成・編集画面で、**予定**に印（絵文字 1 つ）を選べる。候補はアプリが用意した 16 個。選ばなければ「●」
+  - 升目にはその日の予定の印を**早い順に 3 つまで**並べる（4 つ目から省く）
+  - **タスクは別の出し方を検討中のため保留**（いまは「●」のまま）
+  - 写しにも印を書き写す（関数の `syncLinkedCopies`）
 ---
 
 ## 4. データモデル（Cloud Firestore）
@@ -217,7 +222,7 @@ Phase2 のUI実装時に、必要なメッセージが出揃ってからまと�
 | `users` | トップレベル | uid, displayName, email, photoUrl, **iconEmoji?, iconColor?**（Step 58）, fcmTokens[], createdAt |
 | `calendars` | トップレベル | calendarId, name, ownerUid, type, color, createdAt, **memberUids[]**, **photoUrl?, iconEmoji?**（Step 59） |
 | `calendars/{calendarId}/members` | サブコレクション | uid, role(owner/editor/viewer), joinedAt, invitedBy, displayName?, email?, **photoUrl?, iconEmoji?, iconColor?**（Step 58。関数が名刺から写す） |
-| `events` | トップレベル（calendarId参照） | eventId, calendarId, type(event/task), title, description, startAt, endAt, allDay, dueAt, isCompleted, sortAt, createdBy, reminderMinutesBefore, updatedAt, updatedBy, linkedFrom?, linkedCalendarId?（Step 55。写しだけ） |
+| `events` | トップレベル（calendarId参照） | eventId, calendarId, type(event/task), title, description, startAt, endAt, allDay, dueAt, isCompleted, sortAt, createdBy, reminderMinutesBefore, updatedAt, updatedBy, linkedFrom?, linkedCalendarId?（Step 55。写しだけ）, **mark?**（Step 65。予定だけ・升目の印の絵文字） |
 | `invites` | トップレベル | inviteId, calendarId, **calendarName**, invitedEmail, role, status, invitedBy, createdAt |
 | `calendars/{calendarId}/messages`（Phase 5 案） | サブコレクション | messageId, senderUid, senderName, text, attachment?（itemId, calendarId, title, isTask, at, allDay。Step 53）, createdAt |
 | `directChats`（Phase 5） | トップレベル | chatId（2 人の uid を小さい順に `_` でつなぐ）, memberUids[2], **memberNames{uid: 名前}**, **memberIcons{uid: {photoUrl, iconEmoji, iconColor}}**（Step 58）, viaCalendarId, lastMessageText, lastMessageAt, createdAt |

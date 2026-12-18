@@ -67,6 +67,11 @@ data class ScheduleEditUiState(
     // ★1 「数値、または通知なし」を表す型（§4-⑯）。既定は通知なし
     val reminderMinutesBefore: Int? = null,
 
+    // Step 65：升目に出す印（絵文字 1 つ）。null ＝ 選んでいない（「●」）。予定だけで使う
+    // TODO(65-B-1) 印の箱。名前は mark、中身は「文字、または無し」、既定値は null
+    //   お手本：すぐ上の reminderMinutesBefore の 1 行（型だけ String? に）
+    val mark: String?=null,
+
     /**
      * リマインダーの選択メニューが開いているか。
      * ピッカーの開閉を pickerTarget で持っているのと同じ考え方（grammar §3-(107)）。

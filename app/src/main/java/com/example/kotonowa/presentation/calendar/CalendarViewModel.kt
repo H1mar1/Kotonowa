@@ -304,17 +304,30 @@ class CalendarViewModel @Inject constructor(
             try {
                 scheduleRepository.observeItems(id, from, to)
                     .collect { list ->
-                        val dates = list.map { item ->
-                            when (item) {
-                                is ScheduleItem.Event -> item.startAt
-                                is ScheduleItem.Task -> item.dueAt
-                            }.atZone(zone).toLocalDate()
-                        }.toSet()
+                        // Step 65：日付ごとに束ね、各日の先頭 3 件を印の文字にする（形は Claude。grammar §4-(180)）。
+                        //   list は sortAt の順（observeItems の orderBy）で来るので、束ねたあとも各日の中は早い順のまま
+                        val marks = list
+                            .groupBy { item ->
+                                when (item) {
+                                    is ScheduleItem.Event -> item.startAt
+                                    is ScheduleItem.Task -> item.dueAt
+                                }.atZone(zone).toLocalDate()
+                            }
+                            .mapValues { (_, dayItems) ->
+                                dayItems.take(MAX_MARKS_PER_DAY).map { item ->
+                                    // TODO(65-C-1) 1 件ぶんの印の文字。予定なら選んだ印、選んでいなければ "●"。タスクはいつも "●"（保留中）
+                                    //   予定の枝のお手本：19-C の description = item.description ?: ""（左が null なら右）
+                                    when (item) {
+                                        is ScheduleItem.Event -> item.mark ?: "●"
+                                        is ScheduleItem.Task -> "●"
+                                    }
+                                }
+                            }
 
                         _uiState.update { state ->
                             state.copy(
                                 items = list,
-                                datesWithItems = dates,
+                                marksByDate = marks,
                                 isLoading = false,
                             )
                         }
@@ -346,3 +359,6 @@ class CalendarViewModel @Inject constructor(
         }
     }
 }
+
+/** Step 65：升目 1 マスに並べる印の数の上限（4 件目からは省く） */
+private const val MAX_MARKS_PER_DAY = 3

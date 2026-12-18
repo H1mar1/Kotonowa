@@ -15,8 +15,11 @@ data class CalendarUiState(
 
     val items: List<ScheduleItem> = emptyList(),
 
-    /** 予定/タスクがある日。升目に点を打つのに使う。 */
-    val datesWithItems: Set<LocalDate> = emptySet(),
+    /**
+     * Step 65：日付 → その日の升目に出す印（早い順に 3 つまで）の表。予定の無い日は表に載らない。
+     * Step 23 の datesWithItems（予定のある日の Set）を置き換えた（Claude）。
+     */
+    val marksByDate: Map<LocalDate, List<String>> = emptyMap(),
 
     val currentMonth: YearMonth=YearMonth.now(),
 
