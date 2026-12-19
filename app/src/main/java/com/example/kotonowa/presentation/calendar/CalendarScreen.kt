@@ -5,6 +5,7 @@ import java.time.DayOfWeek
 import com.example.kotonowa.ui.theme.sunday
 import com.example.kotonowa.ui.theme.saturday
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
@@ -240,6 +242,7 @@ fun CalendarScreen(
                 month = uiState.currentMonth,
                 selectedDate = uiState.selectedDate,
                 marksByDate = uiState.marksByDate,
+                taskLoadsByDate = uiState.taskLoadsByDate,
                 onDateClick = viewModel::selectDate,
             )
 
@@ -272,6 +275,7 @@ fun CalendarScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 24.dp),
                     )
+
                     else -> LazyColumn(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(16.dp),
@@ -289,7 +293,7 @@ fun CalendarScreen(
                                 // TODO(55-F-4) 写しなら（item.linkedFrom が無しでない）、元のカレンダー（item.linkedCalendarId）が
                                 //   書き込めるカレンダーの集まり（uiState.editableCalendarIds）に入っているか。写しでなければ今までどおり uiState.canEdit
                                 //   if を答えを返す式として使う（§5-㊳）。「入っているか」は in（§4-(93)）
-                                canEdit = if(item.linkedFrom != null)item.linkedCalendarId in uiState.editableCalendarIds else uiState.canEdit,
+                                canEdit = if (item.linkedFrom != null) item.linkedCalendarId in uiState.editableCalendarIds else uiState.canEdit,
                             )
                         }
                     }
@@ -572,6 +576,7 @@ private fun MonthGrid(
     month: YearMonth,
     selectedDate: LocalDate,
     marksByDate: Map<LocalDate, List<String>>,
+    taskLoadsByDate: Map<LocalDate, TaskLoad>,   // Step 66
     onDateClick: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -597,6 +602,11 @@ private fun MonthGrid(
                         //   お手本：52-C の lastReadAt[roomId.readKey]（表[見出し]。grammar §4-(156)）と、?:（無ければ）
                         //   date は空の升目だと null だが、表に null の見出しは無いので引いても null が返るだけ（そのまま ?: へ）
                         marks = marksByDate[date] ?: emptyList(),
+                        // TODO(66-B-1) その日のタスクの量。表 taskLoadsByDate を date で引く（無い日は null のまま渡す。DayCell が「棒なし」にする）
+                        //   お手本：すぐ上の行（ただし ?: emptyList() は付けない）
+                        taskLoad = taskLoadsByDate[date],
+                        // 今日より前の日か。期限切れの赤に使う（Claude）
+                        isPast = date != null && date.isBefore(today),
                         onClick = { if (date != null) onDateClick(date) },
                         modifier = Modifier.weight(1f)
                     )
@@ -613,6 +623,8 @@ private fun DayCell(
     isSelected: Boolean,
     isToday: Boolean,
     marks: List<String>,   // Step 65：その日の印（0〜3 個）
+    taskLoad: TaskLoad?,   // Step 66：その日が期限のタスクの量（無ければ null）
+    isPast: Boolean,       // Step 66：今日より前の日か
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -622,7 +634,7 @@ private fun DayCell(
         // TextButton は押しやすさのために自前の上下余白（約 16dp）を持っている。
         // 升目は高さを 56dp に固定しているので、その余白ぶんだけ中身が入りきらず点が切れる。
         contentPadding = PaddingValues(0.dp),
-        modifier = modifier.height(56.dp),
+        modifier = modifier.height(60.dp),   // Step 66：棒の段のぶん 56 → 60dp（Claude）
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             // 選択中の日だけ丸く塗る（B-3）。選択していない日も透明な Surface を置いたままにして、
@@ -658,6 +670,8 @@ private fun DayCell(
                     )
                 }
             }
+            // Step 66：タスクの量の棒（Claude が置いた）
+            TaskLoadBar(load = taskLoad, isPast = isPast)
             // 点が無い日も空白を 1 文字置いて高さを揃える（空文字だと段の高さが変わる）。
             // 空白のときは色が見えないので、色の出し分けは不要。
             Text(
@@ -697,6 +711,14 @@ private fun MonthGridPreview() {
                     LocalDate.of(2026, 9, 3) to listOf("●"),
                     LocalDate.of(2026, 9, 20) to listOf("🏥", "🍽️", "●"),
                 ),
+                // Step 66：棒の見本（1〜2 件・3〜4 件・5 件以上・全部完了・期限切れ）
+                taskLoadsByDate = mapOf(
+                    LocalDate.of(2026, 9, 8) to TaskLoad(openCount = 1, doneCount = 0),
+                    LocalDate.of(2026, 9, 9) to TaskLoad(openCount = 3, doneCount = 1),
+                    LocalDate.of(2026, 9, 10) to TaskLoad(openCount = 6, doneCount = 0),
+                    LocalDate.of(2026, 9, 11) to TaskLoad(openCount = 0, doneCount = 2),
+                    LocalDate.of(2026, 9, 1) to TaskLoad(openCount = 2, doneCount = 0),
+                ),
                 onDateClick = {},
             )
         }
@@ -711,3 +733,41 @@ private fun MonthGridPreview() {
 private fun CheckMark(visible: Boolean) {
     Text(if (visible) "✓" else "")
 }
+
+/**
+ * Step 66：升目の数字の下の、タスクの量の棒（形と色は Claude）。
+ * 未完了の数で太さを 3 段階に分け、期限切れは赤、全部完了はごく薄い細線。タスクが無い日（load が null）は何も描かない。
+ * 棒が無い日も同じ高さの枠（TASK_BAR_AREA）を置き、升目ごとに段の高さがずれないようにする。
+ */
+@Composable
+private fun TaskLoadBar(load: TaskLoad?, isPast: Boolean) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.height(TASK_BAR_AREA)) {
+        if (load != null) {
+            // 色：全部完了 → 薄い線の色／期限切れ（過ぎた日に未完了）→ 赤／それ以外 → さくら
+            val color = when {
+                load.openCount == 0 -> MaterialTheme.colorScheme.outlineVariant
+                isPast -> MaterialTheme.colorScheme.error
+                else -> MaterialTheme.colorScheme.primary
+            }
+            // TODO(66-B-2) 太さ。上から順に試して最初に当てはまった 1 つ（条件だけの when。grammar §5-(64)）
+            //   全部完了（未完了 0）→ 2.dp（Claude が書いた 1 本目）／5 件以上 → 8.dp ／3 件以上 → 5.dp ／それ以外（1〜2 件）→ 3.dp
+            //   お手本：すぐ上の color の when（左に条件、-> の右に答え。最後は else）
+            val thickness = when {
+                load.openCount == 0 -> 2.dp
+                load.openCount <= 2 -> 3.dp
+                load.openCount <= 4 -> 5.dp
+                else -> 8.dp
+            }
+            Box(
+                modifier = Modifier
+                    .width(24.dp)
+                    .height(thickness)
+                    // 角を丸めた棒にする。RoundedCornerShape(50) は「高さの 50%（半分）の丸み」＝ 両端が半円（grammar §4-(181)）
+                    .background(color, RoundedCornerShape(50)),
+            )
+        }
+    }
+}
+
+/** Step 66：棒の段の高さ。いちばん太い棒（8dp）が収まる大きさ */
+private val TASK_BAR_AREA = 10.dp
