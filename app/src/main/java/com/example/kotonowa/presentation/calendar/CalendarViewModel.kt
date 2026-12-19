@@ -68,7 +68,9 @@ class CalendarViewModel @Inject constructor(
         // Step 55-F：自分が書き込めるカレンダーを 1 回読んでおく（写しのタスクのチェックを押せるか＝元のカレンダーに書き込めるか。Claude が書いた）
         viewModelScope.launch {
             val myUid = uid ?: return@launch
-            val ids = runCatching { findWritableCalendars(calendarRepository, myUid) }.getOrDefault(emptyList())
+            val ids = runCatching { findWritableCalendars(calendarRepository, myUid) }.getOrDefault(
+                emptyList()
+            )
                 .map { (calendarId, _) -> calendarId }
                 .toSet()
             _uiState.update { it.copy(editableCalendarIds = ids) }
@@ -306,28 +308,34 @@ class CalendarViewModel @Inject constructor(
                     .collect { list ->
                         // Step 65：日付ごとに束ね、各日の先頭 3 件を印の文字にする（形は Claude。grammar §4-(180)）。
                         //   list は sortAt の順（observeItems の orderBy）で来るので、束ねたあとも各日の中は早い順のまま
+                        // Step 66：タスクは下の棒で見せるので、印は予定だけにする（Claude が組み替えた。when の枝が要らなくなった）
                         val marks = list
-                            .groupBy { item ->
-                                when (item) {
-                                    is ScheduleItem.Event -> item.startAt
-                                    is ScheduleItem.Task -> item.dueAt
-                                }.atZone(zone).toLocalDate()
+                            // TODO(66-A-1) 予定（ScheduleItem.Event）だけを取り出す。お手本：47-A の filterIsInstance<String>()（型は < > に、( ) は空。grammar §4-(141)）
+                            .filterIsInstance<ScheduleItem.Event>()
+                            .groupBy { event -> event.startAt.atZone(zone).toLocalDate() }
+                            .mapValues { (_, dayEvents) ->
+                                dayEvents.take(MAX_MARKS_PER_DAY).map { event -> event.mark ?: "●" }
                             }
-                            .mapValues { (_, dayItems) ->
-                                dayItems.take(MAX_MARKS_PER_DAY).map { item ->
-                                    // TODO(65-C-1) 1 件ぶんの印の文字。予定なら選んだ印、選んでいなければ "●"。タスクはいつも "●"（保留中）
-                                    //   予定の枝のお手本：19-C の description = item.description ?: ""（左が null なら右）
-                                    when (item) {
-                                        is ScheduleItem.Event -> item.mark ?: "●"
-                                        is ScheduleItem.Task -> "●"
-                                    }
-                                }
+
+                        // Step 66：日付 → その日が期限のタスクの量（形は Claude。grammar §4-(181)）
+                        val taskLoads = list
+                            .filterIsInstance<ScheduleItem.Task>()
+                            .groupBy { task -> task.dueAt.atZone(zone).toLocalDate() }
+                            .mapValues { (_, dayTasks) ->
+                                TaskLoad(
+                                    // TODO(66-A-2) その日の未完了の数。並び.count { 1 つ分 -> 数えたいときに「はい」になる条件 }（grammar §4-(181)）
+                                    //   「完了していない」は !task.isCompleted（21-A の !task.isCompleted と同じ）
+                                    openCount = dayTasks.count { task -> !task.isCompleted },
+                                    // TODO(66-A-3) その日の完了した数。すぐ上と同じ形で、条件だけ逆
+                                    doneCount = dayTasks.count { task -> task.isCompleted },
+                                )
                             }
 
                         _uiState.update { state ->
                             state.copy(
                                 items = list,
                                 marksByDate = marks,
+                                taskLoadsByDate = taskLoads,
                                 isLoading = false,
                             )
                         }

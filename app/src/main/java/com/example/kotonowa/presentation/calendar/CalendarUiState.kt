@@ -21,6 +21,9 @@ data class CalendarUiState(
      */
     val marksByDate: Map<LocalDate, List<String>> = emptyMap(),
 
+    /** Step 66：日付 → その日が期限のタスクの量。タスクの無い日は表に載らない（Claude） */
+    val taskLoadsByDate: Map<LocalDate, TaskLoad> = emptyMap(),
+
     val currentMonth: YearMonth=YearMonth.now(),
 
     val selectedDate: LocalDate= LocalDate.now(),

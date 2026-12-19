@@ -3388,6 +3388,39 @@ val marks = list                                   // 月の予定・タスク�
 - 表を引くのは `表[見出し]`（§4-(156)）。載っていない見出しなら `null` が返るので `?: emptyList()` で「空の並び」にする
 - 並びを 1 つの文字にするのは `joinToString("挟む文字")`（§4-(151)）。`""` なら何も挟まずつなげる
 
+### (181) 条件に合うものを数える `並び.count { 1 つ分 -> 条件 }` ／ 角の丸い棒 `Modifier.background(色, RoundedCornerShape(50))`（2026-12-19、Step 66 で追記）
+
+**① 数える**
+
+```kotlin
+val openCount = dayTasks.count { task -> !task.isCompleted }   // 未完了の数
+```
+
+| 書き方 | 読み方 | 意味 |
+|---|---|---|
+| `並び.count { 1 つ分 -> 条件 }` | 「条件が『はい』のものを数える」 | 答えは `Int`。並びは変えない |
+| `並び.size` | 「全部の数」 | 条件なしで全部数えるならこちら |
+
+- `filter { 条件 }.size` と同じ答えになるが、`count` は**途中の並びを作らない**ので短く書けて無駄もない（§4-(95) `filter`）
+
+**② 角の丸い棒を描く**
+
+```kotlin
+Box(
+    modifier = Modifier
+        .width(24.dp)
+        .height(thickness)
+        .background(color, RoundedCornerShape(50)),
+)
+```
+
+| 書き方 | 意味 |
+|---|---|
+| `Modifier.background(色, 形)` | その形で色を塗る。`Surface` を使うほどでもない、中身の無い飾りに向く |
+| `RoundedCornerShape(50)` | 角の丸みを「短い辺の 50%」にする。棒なら両端がちょうど半円になる。`CircleShape` は正方形を丸にする形（§3-(97)） |
+
+- 中身の無い `Box` は、`width` と `height` を決めないと大きさが 0 で何も見えない
+
 ### (151) 2 人から決まる住所 `sorted().joinToString("_")` ／ 表（Map）を保存する・読む（2026-11-24、Step 51-C で追記）
 
 **① DM の部屋の id を作る。**
