@@ -1,5 +1,15 @@
 package com.example.kotonowa.presentation.common
 
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.NavigationBar
@@ -60,15 +70,28 @@ private fun MainBottomBarContent(
             selected = selected == MainTab.CALENDAR,
             // TODO(47-E-2) 押されたら：誰の：呼び鈴 onTabSelected を ／ 何をする：「カレンダー」を渡して鳴らす（47-D-4 と同じ形）
             onClick = { onTabSelected(MainTab.CALENDAR) },
-            icon = { Text("📅") },
+            // Step 69：選ばれていれば塗りつぶしの絵（Filled）、そうでなければ線の絵（Outlined）（Claude が書いたお手本。grammar §3-(184)）
+            icon = {
+                Icon(
+                    if (selected == MainTab.CALENDAR) Icons.Filled.CalendarMonth else Icons.Outlined.CalendarMonth,
+                    contentDescription = null,   // すぐ下に「カレンダー」の文字があるので、読み上げ用の説明は要らない
+                )
+            },
             label = { Text("カレンダー") },
+            colors = tabColors(),
         )
         NavigationBarItem(
             // TODO(47-E-3) 47-E-1 / 47-E-2 の「タスク」版
             selected = selected == MainTab.TASKS,
             onClick = { onTabSelected(MainTab.TASKS) },
-            icon = { Text("✅") },
+            // TODO(69-A-1) タスクのタブの絵。すぐ上のカレンダーのお手本と同じ形で、比べる相手を MainTab.TASKS、絵を CheckCircle にする
+            //   （Icons.Filled.CheckCircle ／ Icons.Outlined.CheckCircle）
+            icon = { Icon(
+                if (selected == MainTab.TASKS) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
+                contentDescription = null,
+            ) },
             label = { Text("タスク") },
+            colors = tabColors(),
         )
         NavigationBarItem(
             // TODO(49-F-1) 47-E-3 の「チャット」版。選ばれているか：selected が MainTab.CHAT と同じか ／
@@ -87,13 +110,30 @@ private fun MainBottomBarContent(
                         }
                     },
                 ) {
-                    Text("💬")
+                    // TODO(69-A-2) チャットのタブの絵。カレンダーのお手本と同じ形で、比べる相手を MainTab.CHAT、
+                    //   塗りつぶしの絵を Icons.Filled.ChatBubble、線の絵を Icons.Filled.ChatBubble にする（線の絵だけ名前の最後に Outline が付く）
+                    Icon(
+                        if (selected == MainTab.CHAT) Icons.Filled.ChatBubble else Icons.Outlined.ChatBubbleOutline,
+                        contentDescription = null,
+                    )
                 }
             },
             label = { Text("チャット") },
+            colors = tabColors(),
         )
     }
 }
+
+/**
+ * Step 69：タブの色（Claude）。選ばれたタブの絵と文字をさくら色（primary）に、後ろの丸をうすいさくら（primaryContainer）にする。
+ * 何も指定しないと、選ばれた絵は「そえ色」（secondary 系）になる。
+ */
+@Composable
+private fun tabColors() = NavigationBarItemDefaults.colors(
+    selectedIconColor = MaterialTheme.colorScheme.primary,
+    selectedTextColor = MaterialTheme.colorScheme.primary,
+    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+)
 
 @Preview(showBackground = true, name = "未読なし")
 @Composable
