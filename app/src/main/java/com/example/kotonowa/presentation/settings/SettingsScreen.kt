@@ -1,5 +1,20 @@
 package com.example.kotonowa.presentation.settings
 
+import com.example.kotonowa.presentation.common.SettingsDivider
+import com.example.kotonowa.presentation.common.SettingsRow
+import com.example.kotonowa.presentation.common.SettingsSection
+import com.example.kotonowa.presentation.common.BackIconButton
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.example.kotonowa.presentation.common.AvatarIcon
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -48,8 +63,10 @@ fun SettingsScreen(
 ) {
     // Step 58：名刺を見張る。名刺がまだ読めていない間は、ログインの通行証の情報（viewModel.user）で出す
     val profile by viewModel.profile.collectAsStateWithLifecycle()
+    val themeColor by viewModel.themeColor.collectAsStateWithLifecycle()
     SettingsContent(
         user = profile ?: viewModel.user,
+        themeColorLabel = themeColor.label,
         // TODO(58-D-4) プロフィールの行が押されたら：この画面の呼び鈴 onProfileClick をそのまま渡す（すぐ下の onNotificationSettingsClick と同じ形）
         onProfileClick = onProfileClick,
         onNavigateBack = onNavigateBack,
@@ -71,86 +88,98 @@ fun SettingsScreen(
 @Composable
 private fun SettingsContent(
     user: User?,
+    themeColorLabel: String,
     onNavigateBack: () -> Unit,
     onLogoutClick: () -> Unit,
     onNotificationSettingsClick: () -> Unit,
     onThemeColorClick: () -> Unit,
     onProfileClick: () -> Unit,
     modifier: Modifier = Modifier,
-
 ) {
+    // Step 74：ログアウトの前に確認の小窓を挟む（押し間違いですぐ外に出ないように）。開いているかは画面の中だけの状態
+    var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
+
     Scaffold(
         modifier = modifier,
         topBar = {
             TopAppBar(
                 title = { Text("設定") },
-                navigationIcon = {
-                    TextButton(onClick = onNavigateBack) {
-                        Text("戻る")
-                    }
-                },
+                navigationIcon = { BackIconButton(onClick = onNavigateBack) },
             )
         },
     ) { innerPadding ->
         Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(16.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 8.dp),
         ) {
-
-            // --- プロフィール ---
-            Text("プロフィール", style = MaterialTheme.typography.titleMedium)
-
-            // Step 58：アイコン・名前・メールの行。押すとプロフィール画面へ（Claude が書いた）
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onProfileClick)
-                    .padding(vertical = 8.dp),
-            ) {
-                AvatarIcon(
-                    photo = user?.photoUrl,
-                    emoji = user?.iconEmoji,
-                    color = user?.iconColor,
-                    name = user?.displayName ?: user?.email,
-                    size = 56.dp,
+            // --- プロフィール（Step 58。押すとプロフィール画面へ） ---
+            SettingsSection(title = "プロフィール") {
+                SettingsRow(
+                    label = user?.displayName ?: "（表示名なし）",
+                    supporting = user?.email ?: "メールアドレス不明",
+                    onClick = onProfileClick,
+                    leading = {
+                        AvatarIcon(
+                            photo = user?.photoUrl,
+                            emoji = user?.iconEmoji,
+                            color = user?.iconColor,
+                            name = user?.displayName ?: user?.email,
+                            size = 48.dp,
+                        )
+                    },
                 )
-                Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
-                    Text(user?.displayName ?: "（表示名なし）", style = MaterialTheme.typography.titleMedium)
-                    Text(user?.email ?: "メールアドレス不明", style = MaterialTheme.typography.bodySmall)
-                }
-                Text("›")
             }
 
-            // --- 通知設定（Step 45 で押せるようにした） ---
-            // Step 25 では enabled = false ＋「準備中」で置いていた行。行き先ができたので繋ぐ
-            TextButton(
-                // TODO(45-C-2) 押されたら：引数でもらった呼び鈴 onNotificationSettingsClick を渡す（渡すので () は付けない）
-                onClick = onNotificationSettingsClick,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("通知設定", modifier = Modifier.weight(1f))
-                Text("›")
+            // --- アプリの設定（通知設定は Step 45、テーマの色は Step 70） ---
+            SettingsSection(title = "アプリ") {
+                SettingsRow(
+                    label = "通知設定",
+                    icon = Icons.Outlined.Notifications,
+                    // TODO(45-C-2) 押されたら：引数でもらった呼び鈴 onNotificationSettingsClick を渡す（渡すので () は付けない）
+                    onClick = onNotificationSettingsClick,
+                )
+                SettingsDivider()
+                SettingsRow(
+                    label = "テーマの色",
+                    icon = Icons.Outlined.Palette,
+                    value = themeColorLabel,
+                    onClick = onThemeColorClick,
+                )
             }
 
-            // --- テーマの色（Step 70） ---
-            TextButton(
-                onClick = onThemeColorClick,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("テーマの色", modifier = Modifier.weight(1f))
-                Text("›")
-            }
-
-            // --- ログアウト ---
-            // ★7 押されたら引数で受け取った呼び鈴を鳴らすだけ（行き先は NavHost が決める）
-            TextButton(onClick = onLogoutClick) {
-                Text("ログアウト")
+            // --- ログアウト（赤。確認してから呼び鈴を鳴らす。行き先は NavHost が決める） ---
+            SettingsSection(modifier = Modifier.padding(top = 16.dp)) {
+                SettingsRow(
+                    label = "ログアウト",
+                    icon = Icons.AutoMirrored.Outlined.Logout,
+                    color = MaterialTheme.colorScheme.error,
+                    onClick = { showLogoutConfirm = true },
+                    trailing = {},
+                )
             }
         }
+    }
+
+    if (showLogoutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showLogoutConfirm = false },
+            title = { Text("ログアウトしますか？") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLogoutConfirm = false
+                        onLogoutClick()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("ログアウト") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutConfirm = false }) { Text("やめる") }
+            },
+        )
     }
 }
 
@@ -165,6 +194,7 @@ private fun SettingsContentPreview() {
                 displayName = "ことのわ太郎",
                 photoUrl = null,
             ),
+            themeColorLabel = "さくら",
             onNavigateBack = {},
             onLogoutClick = {},
             onNotificationSettingsClick = {},

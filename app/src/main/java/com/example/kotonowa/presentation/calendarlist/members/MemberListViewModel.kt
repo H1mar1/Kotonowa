@@ -101,6 +101,9 @@ class MemberListViewModel @Inject constructor(
                                 //   member は null にならないので ?. は要らない（中の displayName / email が null になりうるだけ）
                                 name = member.displayName ?: member.email ?: "（名前未登録）",
                                 role = member.role,
+                                photoUrl = member.photoUrl,   // Step 74：行のアイコン（Claude）
+                                iconEmoji = member.iconEmoji,
+                                iconColor = member.iconColor,
                                 // TODO(51-G-1) この行が自分か。誰の：この行の人の uid が ／ 何か：自分の uid（myUid）と同じか
                                 //   すぐ下の isOwner の any { } の中の前半と同じ比べ方
                                 isMe = member.uid == myUid

@@ -1,5 +1,16 @@
 package com.example.kotonowa.presentation.calendarlist
 
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.example.kotonowa.presentation.common.AvatarIcon
+import com.example.kotonowa.presentation.common.SettingsDivider
+import com.example.kotonowa.presentation.common.SettingsRow
+import com.example.kotonowa.presentation.common.SettingsSection
+import com.example.kotonowa.presentation.common.BackIconButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -74,11 +85,12 @@ private fun CalendarListContent(
         topBar = {
             TopAppBar(
                 title = { Text("カレンダー") },
-                navigationIcon = {
-                    TextButton(onClick = onNavigateBack) { Text("戻る") }
-                },
+                navigationIcon = { BackIconButton(onClick = onNavigateBack) },
+                // Step 74：「＋」を絵のボタンに（Claude）
                 actions = {
-                    TextButton(onClick = onAddClick) { Text("＋") }
+                    IconButton(onClick = onAddClick) {
+                        Icon(Icons.Filled.Add, contentDescription = "カレンダーを作る")
+                    }
                 },
             )
         },
@@ -107,24 +119,34 @@ private fun CalendarListContent(
             }
 
             else -> {
-                LazyColumn(
+                // Step 74：共有カレンダーを角の丸い面にまとめ、1 行ずつアイコン・名前・「›」（Claude）
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding),
+                        .padding(innerPadding)
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 8.dp),
                 ) {
                     if (uiState.calendars.isEmpty()) {
-                        item {
-                            Text(
-                                "共有カレンダーはまだありません。＋ から作成してください。",
-                                modifier = Modifier.padding(16.dp),
-                            )
-                        }
+                        Text(
+                            "共有カレンダーはまだありません。右上の ＋ から作成してください。",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(20.dp),
+                        )
                     } else {
-                        // 一覧の 1 件ずつを CalendarRow で描く（§3-(66)）
-                        items(uiState.calendars, key = { calendar -> calendar.id }) { calendar ->
-                            // TODO(34-B-4) 誰の：この行の ／ 何をする：呼び鈴を「このカレンダーの id」を添えて鳴らす
-                            CalendarRow(calendar = calendar, onClick = { onCalendarClick(calendar.id) })
+                        SettingsSection(title = "共有カレンダー") {
+                            uiState.calendars.forEachIndexed { index, calendar ->
+                                if (index > 0) SettingsDivider(start = 72.dp)
+                                // TODO(34-B-4) 誰の：この行の ／ 何をする：呼び鈴を「このカレンダーの id」を添えて鳴らす
+                                CalendarRow(calendar = calendar, onClick = { onCalendarClick(calendar.id) })
+                            }
                         }
+                        Text(
+                            "押すとメンバーの確認・招待ができます",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
                     }
                 }
             }
@@ -133,7 +155,7 @@ private fun CalendarListContent(
 }
 
 /**
- * 一覧の 1 行。お手本は `CalendarScreen` の `ScheduleItemRow`。
+ * 一覧の 1 行。左にカレンダーのアイコン（Step 59）、名前、右に「›」。
  */
 @Composable
 private fun CalendarRow(
@@ -141,29 +163,20 @@ private fun CalendarRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        onClick = onClick,   // 押せる版の Card（Step 18-A の ScheduleItemRow と同じ）
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-
-            Text(
-                text = when (calendar.type) {
-                    CalendarType.PERSONAL -> "個人"
-                    CalendarType.SHARED -> "共有"
-                },
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+    SettingsRow(
+        label = calendar.name,
+        onClick = onClick,
+        modifier = modifier,
+        leading = {
+            AvatarIcon(
+                photo = calendar.photoUrl,
+                emoji = calendar.iconEmoji,
+                color = calendar.color,
+                name = calendar.name,
+                size = 40.dp,
             )
-
-            Text(
-                text = calendar.name,
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
-    }
+        },
+    )
 }
 
 // ---- Preview 用のダミー（この画面の中だけで使う。Step 18-D の「案B」と同じ判断） ----
