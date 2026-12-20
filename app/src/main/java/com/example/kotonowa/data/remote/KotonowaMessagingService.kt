@@ -1,5 +1,6 @@
 package com.example.kotonowa.data.remote
 
+import com.example.kotonowa.R
 import android.Manifest
 import android.app.PendingIntent
 import android.content.Intent
@@ -188,7 +189,7 @@ class KotonowaMessagingService : FirebaseMessagingService() {
             // TODO(42-B-3) どの郵便受けに入れるか：42-A で作ったプッシュ通知用の id（ReminderWorker の ★2 はリマインダー用）
             CHANNEL_ID_PUSH,
         )
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_kotonowa)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
