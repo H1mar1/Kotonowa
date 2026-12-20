@@ -12,11 +12,13 @@ import com.example.kotonowa.domain.model.ScheduleItem
  * @property task タスク本体
  * @property calendarName 行に小さく出すカレンダーの名前（マイカレンダー／school など）
  * @property canEdit 完了チェックを押せるか（閲覧者のカレンダーなら false。Step 38 と同じ基準）
+ * @property calendarColor 行に出すカレンダーの色の丸（"#RRGGBB"）。マイカレンダーは null（画面がテーマの主役の色で塗る。Step 73）
  */
 data class TaskRowItem(
     val task: ScheduleItem.Task,
     val calendarName: String,
     val canEdit: Boolean,
+    val calendarColor: String? = null,
 )
 
 /** 上の切り替え。未完了のタスクを見るか、完了したタスクを見るか */
