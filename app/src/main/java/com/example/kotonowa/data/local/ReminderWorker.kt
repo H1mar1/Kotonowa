@@ -1,5 +1,6 @@
 package com.example.kotonowa.data.local
 
+import com.example.kotonowa.R
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -109,7 +110,7 @@ class ReminderWorker @AssistedInject constructor(
             CHANNEL_ID_REMINDER,
         )
             // ★3 これを忘れると、エラーも出ないまま通知が表示されない（grammar §8-(105)）
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_kotonowa)
             // ★4 太字の見出しに出す文字。上で取り出した箱
             .setContentTitle(title)
             .setContentText(message)
