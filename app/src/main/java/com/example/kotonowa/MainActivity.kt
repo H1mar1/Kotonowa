@@ -22,10 +22,18 @@ import com.example.kotonowa.data.remote.EXTRA_DM_CHAT_ID
 import com.example.kotonowa.presentation.navigation.KotonowaNavHost
 import com.example.kotonowa.ui.theme.KotonowaTheme
 import dagger.hilt.android.AndroidEntryPoint
+import com.example.kotonowa.domain.repository.ThemeColorRepository
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import javax.inject.Inject
 
 /** `@AndroidEntryPoint` を付けると、この Activity 配下で Hilt が材料を配れるようになる。 */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    // Step 70：テーマの色の窓口。Activity はコンストラクタで材料を受け取れないので、Hilt に後から入れてもらう（grammar §8-(137)）
+    @Inject
+    lateinit var themeColorRepository: ThemeColorRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -51,7 +59,9 @@ class MainActivity : ComponentActivity() {
             }
 
         setContent {
-            KotonowaTheme {
+            // Step 70：選んだ色を見張る。設定で選び直すと、ここが変わって全画面の色が塗り替わる
+            val themeColor by themeColorRepository.themeColor.collectAsStateWithLifecycle()
+            KotonowaTheme(themeColor = themeColor) {
 
                 // Android 13 以降は通知に許可が要る（grammar §8-(100)）。
                 // いまは起動時に尋ねる。将来はリマインダーを設定した瞬間に尋ねる形へ寄せる。

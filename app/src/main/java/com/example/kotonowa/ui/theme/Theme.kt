@@ -3,6 +3,7 @@ package com.example.kotonowa.ui.theme
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -10,6 +11,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import com.example.kotonowa.domain.model.ThemeColor
 
 // Step 62：暗いテーマ（端末をダークモードにしたとき）の色の割り当て。Claude が書いた（下の LightColorScheme のお手本）。
 //   左（primary など）は Material3 が決めた「色の役割」の名前（darkColorScheme の引数の名前）、右は Color.kt で作った〔箱〕
@@ -90,8 +92,24 @@ private val LightColorScheme = lightColorScheme(
     surfaceContainerHighest = LightSurfaceContainerHighest,
 )
 
+/**
+ * Step 70：テーマの色と明るい・暗いの組み合わせから、使う色一式を選ぶ（Claude）。
+ * 色を選ぶ画面の見本の丸でも使うので、外から呼べるようにしてある。
+ */
+fun ThemeColor.colorScheme(darkTheme: Boolean): ColorScheme = when (this) {
+    ThemeColor.SAKURA -> if (darkTheme) DarkColorScheme else LightColorScheme
+    ThemeColor.SORA -> if (darkTheme) SoraDarkColorScheme else SoraLightColorScheme
+    ThemeColor.WAKABA -> if (darkTheme) WakabaDarkColorScheme else WakabaLightColorScheme
+    ThemeColor.FUJI -> if (darkTheme) FujiDarkColorScheme else FujiLightColorScheme
+    ThemeColor.MIKAN -> if (darkTheme) MikanDarkColorScheme else MikanLightColorScheme
+}
+
+/**
+ * @param themeColor アプリ全体のイメージカラー（Step 70）。MainActivity が端末に覚えた色を渡す。Preview などでは省略してさくら
+ */
 @Composable
 fun KotonowaTheme(
+    themeColor: ThemeColor = ThemeColor.SAKURA,
     darkTheme: Boolean = isSystemInDarkTheme(),
     // Step 62：壁紙から色を取る仕組み（Android 12 以上の Dynamic Color）を使うか。
     // TODO(62-B) Kotonowa の「さくら」の色をどの端末でも出したいので、使わない（はい／いいえ の「いいえ」）
@@ -104,8 +122,7 @@ fun KotonowaTheme(
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
 
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+        else -> themeColor.colorScheme(darkTheme)
     }
 
     MaterialTheme(
