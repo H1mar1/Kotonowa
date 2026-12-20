@@ -1,10 +1,12 @@
 package com.example.kotonowa.presentation.calendar.detail
 
+import com.example.kotonowa.presentation.calendar.toggleTaskCompleted
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.kotonowa.domain.model.ChatRoomId
 import com.example.kotonowa.domain.model.MemberRole
+import com.example.kotonowa.domain.model.ScheduleItem
 import com.example.kotonowa.domain.model.toLinkedCopy
 import com.example.kotonowa.domain.repository.AuthRepository
 import com.example.kotonowa.domain.repository.CalendarRepository
@@ -145,6 +147,9 @@ class ScheduleDetailViewModel @Inject constructor(
 
         val myUid = uid ?: return
 
+        // Step 72：題名の下に出すカレンダーの名前と色（Claude）。置き場所が変わったときだけ読む（この関数の先頭の門番のおかげ）
+        loadCalendarInfo(calendarId, myUid)
+
         // TODO(38-C-3) マイカレンダーか。誰の：この予定の置き場所（calendarId）が ／ 何か：自分の uid（myUid）と同じか（==）
         if (calendarId == myUid) {
             _uiState.update { it.copy(canEdit = true) }
@@ -165,6 +170,30 @@ class ScheduleDetailViewModel @Inject constructor(
             } catch (e: Exception) {
                 // 名簿を読めない（外された等）。canEdit は「いいえ」のまま
             }
+        }
+    }
+
+    /** Step 72：カレンダーの名前と色を 1 回読む（Claude）。読めなければ何も出さない */
+    private fun loadCalendarInfo(calendarId: String, myUid: String) {
+        if (calendarId == myUid) {
+            _uiState.update { it.copy(calendarName = "マイカレンダー", calendarColor = null) }
+            return
+        }
+        viewModelScope.launch {
+            val calendar = calendarRepository.getCalendar(calendarId).getOrNull() ?: return@launch
+            _uiState.update { it.copy(calendarName = calendar.name, calendarColor = calendar.color) }
+        }
+    }
+
+    /**
+     * Step 72：詳細画面のチェックでタスクの完了を切り替える（Claude）。ホーム・タスク一覧と同じ係 toggleTaskCompleted を使う。
+     * 切り替わった結果は、1 件の見張り（load）が流してくる。
+     */
+    fun toggleCompleted() {
+        val task = _uiState.value.item as? ScheduleItem.Task ?: return
+        viewModelScope.launch {
+            toggleTaskCompleted(scheduleRepository, task)
+                .onFailure { _uiState.update { it.copy(errorMessage = "更新できませんでした") } }
         }
     }
 

@@ -55,6 +55,11 @@ data class ScheduleDetailUiState(
     // TODO(55-C-1) 写しのリマインダー（何分前か、または「なし」）。最初は「なし」
     //   作成画面の ScheduleEditUiState の reminderMinutesBefore と同じ〔型〕・同じ既定値
     val copyReminder: Int? = null,
+
+    // Step 72：題名の下に出す、この予定のカレンダーの名前と色（Claude が書いた）。
+    // マイカレンダーは名前「マイカレンダー」・色 null（画面がテーマの主役の色で塗る）
+    val calendarName: String? = null,
+    val calendarColor: String? = null,
 )
 
 
