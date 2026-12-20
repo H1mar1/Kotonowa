@@ -75,6 +75,7 @@ class ScheduleEditViewModel @Inject constructor(
 
     init {
         if (itemId != null) {
+            _uiState.update { it.copy(isEditMode = true) }   // Step 72：上のバーの題名用（Claude）
             load(itemId)
         } else {
             // Step 57：選んでいた日付で開く。時刻は今までどおり（今の次の正時〜1 時間・期限は 23:59）。日付だけ差し替える

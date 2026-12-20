@@ -1,5 +1,32 @@
 package com.example.kotonowa.presentation.calendar.detail
 
+import androidx.core.graphics.toColorInt
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
 import java.util.Locale
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.Arrangement
@@ -12,11 +39,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -75,6 +100,7 @@ fun ScheduleDetailScreen(
         onCopyTargetClick = viewModel::addCopy,
         onDismissCopy = viewModel::closeCopyDialog,
         onDismissPaste = viewModel::closePasteDialog,
+        onToggleCompleted = viewModel::toggleCompleted,   // Step 72（Claude）
         // 貼る先が選ばれたら、小窓を閉じてから、そのトークとこの予定の id を添えて呼び鈴を鳴らす（閉じずに行くと、戻ったとき開いたまま。33-H と同じ）
         onPasteTargetClick = { roomId ->
             viewModel.closePasteDialog()
@@ -103,6 +129,7 @@ private fun ScheduleDetailContent(
     onCopyReminderChange: (Int?) -> Unit,
     onCopyTargetClick: (String) -> Unit,
     onDismissCopy: () -> Unit,
+    onToggleCompleted: () -> Unit = {},   // Step 72：タスクの完了チェック（Claude）
     modifier: Modifier = Modifier,
 ) {
     val item = uiState.item
@@ -130,127 +157,242 @@ private fun ScheduleDetailContent(
         )
     }
 
-    // 上から順に試し、最初に当てはまった 1 つだけが描かれる（§5-(64)）。
-    // 「まだ読み込み中」→「読めなかった」→「読めた」の順。
-    when {
-        uiState.isLoading -> {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = modifier.fillMaxSize(),   // 63-A：受け取った modifier から作る（Claude）。読み込み中の輪も画面の真ん中に
-            ) {
-                CircularProgressIndicator()
-            }
+    // Step 72：［削除］を押したら、すぐ消さずに確認する（Claude）。開いているかは画面の中だけの小さな状態（頭脳に持たせるほどではない）
+    var isDeleteConfirmOpen by rememberSaveable { mutableStateOf(false) }
+    if (isDeleteConfirmOpen && item != null) {
+        val isCopy = item.linkedFrom != null
+        AlertDialog(
+            onDismissRequest = { isDeleteConfirmOpen = false },
+            title = { Text(if (isCopy) "このカレンダーから外しますか？" else "削除しますか？") },
+            text = {
+                Text(
+                    if (isCopy) "元の予定とほかのカレンダーの写しは残ります"
+                    else "ほかのカレンダーにも入れていれば、そちらからも消えます"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    isDeleteConfirmOpen = false
+                    onDeleteClick()
+                }) {
+                    Text(if (isCopy) "外す" else "削除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { isDeleteConfirmOpen = false }) { Text("やめる") } },
+        )
+    }
+
+    // Step 72：上に「＜」だけの細いバー、真ん中に中身（スクロール）、下に横並びのボタン（Claude）
+    Column(modifier = modifier.fillMaxSize()) {
+        IconButton(onClick = onNavigateBack, enabled = !uiState.isDeleting) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
         }
 
-        item == null -> {
-            Column(
-                // 53-H：文字が画面の端にくっつかないよう、読めたとき（下の else）と同じ 16dp の余白を付けた
-                modifier = modifier   // 63-A：外で足した余白（systemBarsPadding）を捨てないよう、受け取った modifier から作る（Claude）
-                    .fillMaxSize()
-                    .padding(16.dp),
-            ) {
-                Text(
-                    text = uiState.errorMessage ?: "見つかりませんでした"
-                )
-                TextButton(onClick = onNavigateBack) {
-                    Text("戻る")
+        // 上から順に試し、最初に当てはまった 1 つだけが描かれる（§5-(64)）。
+        // 「まだ読み込み中」→「読めなかった」→「読めた」の順。
+        when {
+            uiState.isLoading -> {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    CircularProgressIndicator()
                 }
-
             }
 
+            item == null -> {
+                Text(
+                    text = uiState.errorMessage ?: "見つかりませんでした",
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+
+            else -> {
+                DetailBody(
+                    item = item,
+                    calendarName = uiState.calendarName,
+                    calendarColor = uiState.calendarColor,
+                    canToggleCompleted = uiState.canEdit && item.linkedFrom == null && !uiState.isDeleting,
+                    onToggleCompleted = onToggleCompleted,
+                    errorMessage = uiState.errorMessage,
+                    modifier = Modifier.weight(1f),
+                )
+
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    val enabled = !uiState.isDeleting
+                    // ［編集］：書き換えてよい人で、写しではないか元を作った人（Step 38-D・55-E と同じ条件）
+                    if (uiState.canEdit && (item.linkedFrom == null || uiState.isOriginalCreator)) {
+                        ActionButton(Icons.Outlined.Edit, "編集", enabled) { onEditClick(item.id) }
+                    }
+                    // ［追加］［貼る］：読める人なら誰にでも（Step 55-C・53-G）
+                    ActionButton(Icons.Outlined.CalendarMonth, "追加", enabled, onClick = onCopyClick)
+                    ActionButton(Icons.Outlined.ChatBubbleOutline, "貼る", enabled, onClick = onPasteClick)
+                    // ［削除］：書き換えてよい人だけ。写しなら「外す」（Step 55-C）
+                    if (uiState.canEdit) {
+                        ActionButton(
+                            Icons.Outlined.Delete,
+                            if (item.linkedFrom != null) "外す" else "削除",
+                            enabled,
+                            color = MaterialTheme.colorScheme.error,
+                        ) { isDeleteConfirmOpen = true }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Step 72：詳細画面の中身（Claude）。題名・カレンダー・日時・リマインダー・メモを、絵つきの行で縦に並べる。
+ */
+@Composable
+private fun DetailBody(
+    item: ScheduleItem,
+    calendarName: String?,
+    calendarColor: String?,
+    canToggleCompleted: Boolean,
+    onToggleCompleted: () -> Unit,
+    errorMessage: String?,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        // --- 題名（予定は左に印、タスクは左に完了のチェック） ---
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            when (item) {
+                is ScheduleItem.Event -> Text(
+                    item.mark ?: "●",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(end = 12.dp),
+                )
+                is ScheduleItem.Task -> Checkbox(
+                    checked = item.isCompleted,
+                    onCheckedChange = { onToggleCompleted() },
+                    enabled = canToggleCompleted,
+                )
+            }
+            Text(
+                item.title,
+                style = MaterialTheme.typography.headlineSmall,
+                // 完了したタスクは一覧と同じく打ち消し線（Step 16-D-3-d）
+                textDecoration = if (item is ScheduleItem.Task && item.isCompleted) TextDecoration.LineThrough else null,
+            )
         }
 
-        else -> {
-            val dateText = when (item) {
-                is ScheduleItem.Event ->
-                    if (item.allDay) "${item.startAt.toDisplayText()} 終日"
-                    else "${item.startAt.toDisplayText()}〜${item.endAt.toDisplayText()}"
-
-                is ScheduleItem.Task -> {
-                    val base = "期限 ${item.dueAt.toDisplayText()}"
-                    if (item.isCompleted) "$base(完了)" else base
-                }
-            }
-            val description = item.description
-            val message = uiState.errorMessage
-
-            Column(
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = modifier   // 63-A：外で足した余白（systemBarsPadding）を捨てないよう、受け取った modifier から作る（Claude）
-                    .fillMaxSize()
-                    .padding(16.dp)
-            ) {
-                Text(
-                    item.title,
-                    style = MaterialTheme.typography.titleLarge
-                )
-
-                Text(dateText)
-
-                if (description != null) {
-                    Text(description)
-                }
-
-                // Step 55-C：写しなら、つながっていることを出す（Claude が書いた）
-                if (item.linkedFrom != null) {
-                    Text(
-                        "🔗 ほかのカレンダーの予定とつながっています（元が直されると、ここにも反映されます）",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        // --- どのカレンダーか（色の丸＋名前） ---
+        if (calendarName != null) {
+            val dotColor = calendarColor?.let { hex -> Color(hex.toColorInt()) } ?: MaterialTheme.colorScheme.primary
+            DetailRow(
+                leading = {
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .background(dotColor, CircleShape),
                     )
-                }
+                },
+                text = calendarName,
+            )
+        }
 
-                if (message != null) {
-                    Text(message, color = MaterialTheme.colorScheme.error)
-                }
+        // --- いつ ---
+        DetailRow(icon = Icons.Outlined.Schedule, text = item.whenText())
 
-                // TODO(Step 19-E): 「編集」ボタンを追加する。onEditClick: () -> Unit を
-                //   ScheduleDetailContent / ScheduleDetailScreen の引数に足し、
-                //   KotonowaNavHost 側で navController.navigate(Routes.scheduleEditItem(id)) を渡す
-                //   （onDeleteClick / onNavigateBack と同じ「呼び鈴」の形。行き先は NavHost だけが知る）。
+        // --- リマインダー ---
+        DetailRow(
+            icon = Icons.Outlined.Notifications,
+            text = item.reminderMinutesBefore?.let { "${it}分前に通知" } ?: "通知なし",
+        )
 
-                // Step 38-D：［編集］［削除］は書き換えてよい人にだけ出す。［戻る］は誰にでも出す
-                // TODO(38-D-1) 出す条件。誰の：状態の ／ 何か：書き換えてよいか（ホームの「＋」の 38-B-2 と同じ形）
-                if (uiState.canEdit) {
-                    // Step 55-C：［編集］は、書き換えてよい人の中でも「写しではない」ときだけ出していた
-                    // TODO(55-E-9) 写しでも、元を作った人（uiState.isOriginalCreator）なら出す
-                    //   条件：「写しではない（55-C-7 で書いた式）」または「元を作った人」。「または」は ||
-                    if (item.linkedFrom==null || uiState.isOriginalCreator) {
-                        Button(onClick = {onEditClick(item.id)},
-                            enabled =  !uiState.isDeleting,) {
-                            Text("編集")
-                        }
-                    }
-                    Button(
-                        onClick = onDeleteClick,
-                        enabled = !uiState.isDeleting
-                    ) {
-                        // Step 55-C：写しの［削除］は「このカレンダーから外す」（元・ほかの写しは残る。Claude が書いた）
-                        Text(if (item.linkedFrom != null) "このカレンダーから外す" else "削除")
-                    }
-                    // 元の［削除］には一言添える（写しがあるかはここでは分からないので、いつも出す。Claude が書いた）
-                    if (item.linkedFrom == null) {
-                        Text(
-                            "ほかのカレンダーにも入れていれば、そちらからも消えます",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+        // --- メモ ---
+        val description = item.description
+        if (description != null) {
+            DetailRow(icon = Icons.Outlined.Description, text = description)
+        }
 
-                // Step 55-C：［ほかのカレンダーにも追加］も読める人なら誰にでも出す（入れ先は自分が書き込めるカレンダーだけ。Claude が書いた）
-                OutlinedButton(onClick = onCopyClick, enabled = !uiState.isDeleting) {
-                    Text("ほかのカレンダーにも追加")
-                }
+        // --- 写しなら、つながっていることを出す（Step 55-C） ---
+        if (item.linkedFrom != null) {
+            DetailRow(
+                icon = Icons.Outlined.Link,
+                text = "ほかのカレンダーの予定とつながっています（元が直されると、ここにも反映されます）",
+            )
+        }
 
-                // Step 53-G：［トークに貼る］は読める人なら誰にでも出す（閲覧者もトークでは話せる。要件定義書 §3.6）
-                OutlinedButton(onClick = onPasteClick, enabled = !uiState.isDeleting) {
-                    Text("トークに貼る")
-                }
+        if (errorMessage != null) {
+            Text(errorMessage, color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
 
-                TextButton(onClick = onNavigateBack, enabled = !uiState.isDeleting) {
-                    Text("戻る")
-                }
+/** Step 72：絵＋文字の 1 行（Claude）。絵は Material Icons か、自分で描いたもの（カレンダーの色の丸）を渡す */
+@Composable
+private fun DetailRow(
+    text: String,
+    icon: ImageVector? = null,
+    leading: @Composable () -> Unit = {},
+) {
+    Row(verticalAlignment = Alignment.Top) {
+        // 絵の幅を 24dp にそろえ、文字の書き始めを全部の行でそろえる
+        Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                leading()
+            }
+        }
+        Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp))
+    }
+}
+
+/** Step 72：下に横並びにする、絵＋文字のボタン 1 つ（Claude） */
+@Composable
+private fun ActionButton(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit,
+) {
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        colors = ButtonDefaults.textButtonColors(contentColor = color),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, contentDescription = null)
+            Text(label, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+/**
+ * Step 72：「いつ」の文字（Claude）。
+ *  終日 … 12/16(水) 終日（何日かにまたがれば 12/16(水)〜12/18(金) 終日）
+ *  同じ日 … 12/16(水) 15:00〜16:00
+ *  またがる … 12/16(水) 15:00 〜 改行 12/23(水) 16:00
+ *  タスク … 期限 12/16(水) 23:59
+ */
+private fun ScheduleItem.whenText(): String {
+    val zone = ZoneId.systemDefault()
+    return when (this) {
+        is ScheduleItem.Task -> "期限 ${dueAt.atZone(zone).format(DISPLAY_FORMATTER)}"
+        is ScheduleItem.Event -> {
+            val start = startAt.atZone(zone)
+            val end = endAt.atZone(zone)
+            val sameDay = start.toLocalDate() == end.toLocalDate()
+            when {
+                allDay && sameDay -> "${start.format(DATE_ONLY_FORMATTER)} 終日"
+                allDay -> "${start.format(DATE_ONLY_FORMATTER)}〜${end.format(DATE_ONLY_FORMATTER)} 終日"
+                sameDay -> "${start.format(DISPLAY_FORMATTER)}〜${end.format(TIME_ONLY_FORMATTER)}"
+                else -> "${start.format(DISPLAY_FORMATTER)} 〜\n${end.format(DISPLAY_FORMATTER)}"
             }
         }
     }
@@ -363,9 +505,8 @@ private fun PasteTargetDialog(
 // --- 日時を「読める文字」にする型紙 ---
 // TODO(64-A) 曜日を日本語で（CalendarScreen の 64-A と同じ）
 private val DISPLAY_FORMATTER = DateTimeFormatter.ofPattern("M/d(E) HH:mm", Locale.JAPAN)
-
-private fun Instant.toDisplayText(): String =
-    atZone(ZoneId.systemDefault()).format(DISPLAY_FORMATTER)
+private val DATE_ONLY_FORMATTER = DateTimeFormatter.ofPattern("M/d(E)", Locale.JAPAN)   // Step 72
+private val TIME_ONLY_FORMATTER = DateTimeFormatter.ofPattern("HH:mm")                  // Step 72
 
 // --- Preview 専用のサンプルデータ（案B：この画面の中に持つ） ---
 private val PREVIEW_EVENT = ScheduleItem.Event(
@@ -379,6 +520,7 @@ private val PREVIEW_EVENT = ScheduleItem.Event(
     updatedAt = Instant.parse("2026-08-14T05:00:00Z"),
     endAt = Instant.parse("2026-08-14T06:00:00Z"),
     allDay = false,
+    mark = "🏥",
 )
 
 private val PREVIEW_TASK = ScheduleItem.Task(

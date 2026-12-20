@@ -102,4 +102,7 @@ data class ScheduleEditUiState(
     /** Step 55-E：「元の予定も書き換えますか？」の小窓を開いているか（Claude が書いた） */
     val isOverwriteDialogOpen: Boolean = false,
 
+    /** Step 72：編集で開いたか（上のバーの題名を「予定を編集」にする。作成なら「新しい予定」。Claude が書いた） */
+    val isEditMode: Boolean = false,
+
     )
