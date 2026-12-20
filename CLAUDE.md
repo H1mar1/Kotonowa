@@ -1189,6 +1189,17 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 - **63-D（12-18）。** カレンダー：上のバーが時計のすぐ下へ・下のタブが細く・日曜赤／土曜青・「12月16日(水)」の見出しと上寄せの薄い案内。暗いテーマも土日が読める。詳細・作成・設定・トーク画面も帯に重ならない。`FATAL` / `PERMISSION_DENIED` 0 件
 - 💡 次の候補：① `Scaffold` の無い画面（詳細・作成など）の背景が、さくらの白ではなく灰色がかった白（窓の既定の背景）② 一覧の行・詳細・作成の曜日が端末の言語で `(Wed)` になる（既存の型紙に `Locale.JAPAN` が無い）③ 予定の印の ❤️
 
+### Step 71：アプリのアイコン（ブランチ `feature/app-icon`、2026-12-21〜）
+
+**ユーザーが用意したアイコン（`kotonowa-icon.zip`）を入れた。** 紺の地に「こと」の白い文字を水色の輪で囲んだ絵。
+- `drawable/`：`ic_launcher_background`・`ic_launcher_foreground` を差し替え、`ic_launcher_monochrome`（テーマアイコン用の白一色）と `ic_stat_kotonowa`（通知の小さなアイコン）を追加
+- `mipmap-anydpi/ic_launcher(_round).xml`：`<monochrome>` を専用の `ic_launcher_monochrome` に
+- 通知の小さなアイコンを `android.R.drawable.ic_dialog_info` から `R.drawable.ic_stat_kotonowa` に（`ReminderWorker`・`KotonowaMessagingService`）。手順書には無かったが、
+  2 つのファイルは `com.example.kotonowa.data.〜` にあり `R` が見えないので `import com.example.kotonowa.R` が要った（無いと `Unresolved reference 'R'`）
+- `docs/icon/`：README・Play Store 用の 512px の PNG と見本。`mipmap-hdpi` などの古い PNG は Android 8.0 未満用（minSdk 26 なので使われない）で、そのまま
+- zip の `tools/icon/*.py`（絵を作ったスクリプト）はリポジトリに入れていない
+- 実機確認（12-21、adb）：アプリ一覧に「こと」のアイコン
+
 ### Step 70：テーマの色を選べるようにする（ブランチ `feature/theme-color-choice`、2026-12-21〜）
 
 **設計（2026-12-21 にユーザーが選択。要件定義書 §3 の「テーマの色」）。** さくらだけだったイメージカラーを 5 色（さくら・そら・わかば・ふじ・みかん）から選べるようにする。
