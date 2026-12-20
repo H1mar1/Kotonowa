@@ -797,6 +797,26 @@ val profile: StateFlow<User?> = profileRepository.observeMyProfile(uid)
 今までは `init` で `launch { collect { _uiState.update { … } } }` と書いていた（Step 16-C など）。
 **見張った値をそのまま 1 つ出すだけ**なら、`stateIn` の 1 行で同じことができる。ほかの箱と組み合わせて UiState を作るときは今までの形を使う。
 
+### (182) 並びの並びを 1 本に `flatten()` ／ 先頭を飛ばす `drop(n)` ／ 管の 1 本が失敗しても続ける `.catch { emit(…) }`（2026-12-19、Step 67 で追記）
+
+マイカレンダーの升目に、共有カレンダーのタスクも束ねるときに使った。
+
+```kotlin
+combine(listOf(own) + sharedTasks) { lists ->      // lists ＝ [マイの並び, school の並び, school2 の並び]
+    val ownItems = lists.first()                   // 先頭 1 つ
+    val sharedItems = lists.drop(1).flatten()      // 先頭を飛ばした残りを、1 本の並びにつなげる
+}
+```
+
+| 書き方 | 読み方 | 意味 |
+|---|---|---|
+| `並び.first()` | 「先頭」 | 1 つ目。空だと落ちる（ここは必ずマイの管があるので空にならない） |
+| `並び.drop(n)` | 「先頭 n 個を飛ばす」 | 残りで新しい並びを作る。`take(n)`（§4-(180)）の逆 |
+| `並びの並び.flatten()` | 「平らにする」 | `[[a, b], [c]]` → `[a, b, c]` |
+| `管.catch { emit(値) }` | 「失敗したら代わりに値を流す」 | 管が失敗で閉じたとき、`collect` 側まで失敗を届けずに値を 1 つ流す（§2-(172) と同じ） |
+
+- `.catch` を 1 枚ずつの管に付けているのは、外された直後のカレンダーが `PERMISSION_DENIED` になっても**束ね全体が止まらない**ようにするため。束ねたあとに付けると、1 枚の失敗で全部が止まる
+
 ## §3 Compose 特有
 
 ### ⑪ `remember` 系 — 作り直しを防ぐ
