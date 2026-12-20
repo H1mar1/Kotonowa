@@ -1910,6 +1910,39 @@ Column(
 - ⚠️ 順番：`.padding` より**前**に `.verticalScroll` を置くと、余白ごとずれる（余白も中身の一部になる）。後ろに置くと、スクロールしても外枠の余白は動かない。ここでは前に置いている
 - ⚠️ `verticalScroll` の中に `LazyColumn` を入れると「高さが無限」でエラーになる。片方だけにする
 
+### (183) 角を 1 つずつ決める `RoundedCornerShape(topStart = …, …)` ／ 丸いアイコンのボタン `FilledIconButton`（2026-12-21、Step 68 で追記）
+
+**① 吹き出しの「しっぽ」**
+
+```kotlin
+private val MY_BUBBLE_SHAPE = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 4.dp, bottomStart = 16.dp)
+```
+
+| 書き方 | 意味 |
+|---|---|
+| `RoundedCornerShape(16.dp)` | 4 つの角を全部同じ丸みに |
+| `RoundedCornerShape(topStart = …, topEnd = …, bottomEnd = …, bottomStart = …)` | 角を 1 つずつ。**Start は「書き始めの側」**（日本語・英語なら左）、End はその反対（右） |
+
+- 名前を付けずに 4 つ並べると、順番は「左上・右上・**右下・左下**」（時計回り）。下の 2 つを取り違えやすいので、名前付き引数（§1-(78)）で書く
+- 1 つだけ小さい角にすると、その角が吹き出しの「出どころ」に見える。自分は右下、相手はアイコンのある左上
+
+**② 丸い矢印のボタン**
+
+```kotlin
+FilledIconButton(onClick = onSend, enabled = …) { Text("➤") }
+```
+
+- `Button` は横長の文字ボタン、`FilledIconButton` は**色で塗った丸いボタン**（中身はふつうアイコン 1 つ）。押せないとき（`enabled = false`）は自動で灰色になる
+- アイコンの部品集を入れていないので、中身は絵文字・記号の `Text` で描いている（下のタブと同じ）
+
+**③ 2 つの部品を、下の端をそろえて横に並べる**
+
+```kotlin
+Row(verticalAlignment = Alignment.Bottom) { TimeText(…); BubbleBody(…) }
+```
+
+- `Row` の中は**書いた順に左から**並ぶ。自分の発言は「時刻 → 吹き出し」、相手は「吹き出し → 時刻」と順番を入れ替えるだけで、時刻がいつも内側に来る
+
 ## §4 その他
 
 ### ⑮ `?:` — エルビス演算子
