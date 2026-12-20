@@ -1,5 +1,13 @@
 package com.example.kotonowa.presentation.settings.notification
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Column
+import com.example.kotonowa.presentation.common.AvatarIcon
+import com.example.kotonowa.presentation.common.SettingsDivider
+import com.example.kotonowa.presentation.common.SettingsRow
+import com.example.kotonowa.presentation.common.SettingsSection
+import com.example.kotonowa.presentation.common.BackIconButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -65,9 +73,7 @@ private fun NotificationSettingsContent(
         topBar = {
             TopAppBar(
                 title = { Text("通知設定") },
-                navigationIcon = {
-                    TextButton(onClick = onNavigateBack) { Text("戻る") }
-                },
+                navigationIcon = { BackIconButton(onClick = onNavigateBack) },
             )
         },
     ) { innerPadding ->
@@ -86,54 +92,57 @@ private fun NotificationSettingsContent(
                     modifier = Modifier.align(Alignment.Center),
                 )
 
-                else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    item {
-                        Text(
-                            "他のメンバーが予定・タスクを追加・編集したときの通知",
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.padding(16.dp),
-                        )
-                    }
+                // Step 74：共有カレンダーを角の丸い面にまとめ、1 行ずつアイコン・名前・スイッチ（Claude）
+                else -> Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 8.dp),
+                ) {
+                    Text(
+                        "他のメンバーが予定・タスクを追加・編集したときに通知します",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
 
-                    if (uiState.calendars.isEmpty()) {
-                        item {
-                            Text(
-                                "共有カレンダーがありません",
-                                modifier = Modifier.padding(horizontal = 16.dp),
+                    SettingsSection(title = "共有カレンダー") {
+                        if (uiState.calendars.isEmpty()) {
+                            SettingsRow(label = "共有カレンダーがありません")
+                        }
+                        uiState.calendars.forEachIndexed { index, calendar ->
+                            if (index > 0) SettingsDivider()
+                            SettingsRow(
+                                label = calendar.name,
+                                leading = {
+                                    AvatarIcon(
+                                        photo = calendar.photoUrl,
+                                        emoji = calendar.iconEmoji,
+                                        color = calendar.color,
+                                        name = calendar.name,
+                                        size = 24.dp,
+                                    )
+                                },
+                                trailing = {
+                                    Switch(
+                                        // TODO(45-B-3) スイッチが ON か：この行の id が「止めている一覧」に入って“いない”なら ON
+                                        //   「入っている」は in、「入っていない」は !in（grammar §4-(93)。Step 23 の date in datesWithItems）
+                                        checked = calendar.id !in uiState.mutedCalendarIds,
+                                        // TODO(45-B-4) 押されたら：呼び鈴 onToggle を、この行の id と、スイッチが渡してくる新しい向きで鳴らす
+                                        //   { 受け取る名前 -> 呼び鈴(…, …) } の形（Step 21 の Checkbox の onCheckedChange と同じ。今回は向きも渡す）
+                                        onCheckedChange = { checked -> onToggle(calendar.id, checked) },
+                                    )
+                                },
                             )
                         }
                     }
 
-                    items(uiState.calendars, key = { it.id }) { calendar ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                        ) {
-                            Text(calendar.name, modifier = Modifier.weight(1f))
-
-                            Switch(
-                                // TODO(45-B-3) スイッチが ON か：この行の id が「止めている一覧」に入って“いない”なら ON
-                                //   「入っている」は in、「入っていない」は !in（grammar §4-(93)。Step 23 の date in datesWithItems）
-                                checked = calendar.id !in uiState.mutedCalendarIds,
-                                // TODO(45-B-4) 押されたら：呼び鈴 onToggle を、この行の id と、スイッチが渡してくる新しい向きで鳴らす
-                                //   { 受け取る名前 -> 呼び鈴(…, …) } の形（Step 21 の Checkbox の onCheckedChange と同じ。今回は向きも渡す）
-                                onCheckedChange = { checked -> onToggle(calendar.id, checked) },
-                            )
-                        }
-                        HorizontalDivider()
-                    }
-
-                    item {
-                        Text(
-                            "※ 招待の通知は、この設定に関係なく届きます",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp),
-                        )
-                    }
+                    Text(
+                        "招待の通知とトークの個人メッセージ（DM）は、この設定に関係なく届きます",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
                 }
             }
         }
