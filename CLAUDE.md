@@ -1200,7 +1200,7 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 - `MainActivity`：`@Inject lateinit var themeColorRepository` を見張って `KotonowaTheme` に渡す
 - `presentation/settings/theme/`（`ThemeColorScreen` / `ThemeColorViewModel`）・`Routes.THEME_COLOR`・設定画面の行
 - 実機確認（12-21、adb）：設定 → テーマの色 → そら → その場で画面が青に・アプリを閉じて開き直しても青、わかば・ふじ・みかんも升目・「＋」・下のタブに反映、暗いテーマ（みかん）のカレンダーとトーク画面も読める。`FATAL` / `PERMISSION_DENIED` 0 件。確認後はさくらに戻した
-- 💡 みかん（橙）の暗いテーマでは、主役の色と期限切れの赤い棒が近い色に見える。気になるなら期限切れの棒の色を見直す
+- ✅ みかん（橙）の暗いテーマで主役の淡い橙と期限切れの淡い赤（`error` #FFB4AB）が見分けにくかったので、期限切れの棒だけ暗いテーマで濃い赤 #FF5449 にした（`ColorScheme.overdue`。`ui/theme/WeekendColors.kt`。Claude）。明るいテーマは `error` のまま。adb でみかんの明るい・暗いテーマを確認
 
 ### Step 69：下のタブのアイコン（ブランチ `feature/tab-icons`、2026-12-21〜）
 

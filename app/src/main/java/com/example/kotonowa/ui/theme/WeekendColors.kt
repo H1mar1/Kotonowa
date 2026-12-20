@@ -21,3 +21,12 @@ val ColorScheme.sunday: Color
  */
 val ColorScheme.saturday: Color
     get() = if (background.luminance() < 0.5f) DarkSaturday else LightSaturday
+
+// Step 72：期限切れのタスクの棒の色（Claude）。
+// 暗いテーマの error（#FFB4AB）は淡いピンクで、テーマの色「みかん」の淡い橙（#FFB785）と明るさがほぼ同じなので見分けにくかった。
+// 暗いテーマだけ、どのテーマの色とも重ならない濃い赤にする。明るいテーマはこれまでどおり error。
+private val DarkOverdue = Color(0xFFFF5449)
+
+/** 期限切れのタスクの棒の色 */
+val ColorScheme.overdue: Color
+    get() = if (background.luminance() < 0.5f) DarkOverdue else error

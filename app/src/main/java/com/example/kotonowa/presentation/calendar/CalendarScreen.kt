@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.calendar
 
+import com.example.kotonowa.ui.theme.overdue
 import java.util.Locale
 import java.time.DayOfWeek
 import com.example.kotonowa.ui.theme.sunday
@@ -760,7 +761,7 @@ private fun TaskLoadBar(load: TaskLoad?, isPast: Boolean) {
             // 色：全部完了 → 薄い線の色／期限切れ（過ぎた日に未完了）→ 赤／それ以外 → さくら
             val color = when {
                 load.openCount == 0 -> MaterialTheme.colorScheme.outlineVariant
-                isPast -> MaterialTheme.colorScheme.error
+                isPast -> MaterialTheme.colorScheme.overdue   // Step 72：暗いテーマでは濃い赤（ui/theme/WeekendColors.kt）
                 else -> MaterialTheme.colorScheme.primary
             }
             // TODO(66-B-2) 太さ。上から順に試して最初に当てはまった 1 つ（条件だけの when。grammar §5-(64)）
