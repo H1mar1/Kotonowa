@@ -1,5 +1,23 @@
 package com.example.kotonowa.presentation.tasks
 
+import java.util.Locale
+import java.time.format.DateTimeFormatter
+import java.time.ZoneId
+import java.time.LocalDate
+import androidx.core.graphics.toColorInt
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.kotonowa.domain.model.ScheduleItem
-import com.example.kotonowa.presentation.calendar.ScheduleItemRow
 import com.example.kotonowa.ui.theme.KotonowaTheme
 import java.time.Instant
 
@@ -76,10 +93,8 @@ private fun TaskListContent(
         .filter { row -> !row.task.isCompleted }
         .sortedBy { row -> row.task.dueAt }
 
-    // TODO(47-D-1) 未完了のうち、期限が今より前のもの／今以降のものに分ける（Instant も < >= で比べられる。grammar §4-(144)）
-    //   どちらも incompleteRows から filter { row -> 条件 } で絞る。条件の左は row.task.dueAt、右は now
-    val overdueRows = incompleteRows.filter { row -> row.task.dueAt < now }
-    val upcomingRows = incompleteRows.filter { row -> row.task.dueAt >= now }
+    // Step 73：未完了を「期限切れ・今日・明日・今週・それ以降」に分ける（Claude）
+    val sections = incompleteRows.toSections(now)
 
     // TODO(47-D-2) 完了したものを、期限の新しい順に（新しい＝大きい順。sortedBy の逆向きの sortedByDescending。grammar §4-(144)）
     //   すぐ上の incompleteRows と同じ形。filter の条件から ! を取り、並べ替えの道具を替える
@@ -125,6 +140,7 @@ private fun TaskListContent(
                     .weight(1f),
             ) {
                 val errorMessage = uiState.errorMessage
+                val isIncomplete = uiState.filter == TaskFilter.INCOMPLETE
                 when {
                     uiState.isLoading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
 
@@ -134,34 +150,35 @@ private fun TaskListContent(
                         modifier = Modifier.align(Alignment.Center),
                     )
 
+                    // Step 73：0 件なら、真ん中に絵と一言（Claude）
+                    isIncomplete && incompleteRows.isEmpty() ->
+                        EmptyState("やることは全部終わりました", modifier = Modifier.align(Alignment.Center))
+
+                    !isIncomplete && completedRows.isEmpty() ->
+                        EmptyState("完了したタスクはまだありません", modifier = Modifier.align(Alignment.Center))
+
                     else -> LazyColumn(
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 16.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        if (uiState.filter == TaskFilter.INCOMPLETE) {
-                            if (incompleteRows.isEmpty()) {
-                                item { EmptyMessage("未完了のタスクはありません") }
-                            }
-                            // 期限切れは見出しを赤に（error 色）
-                            if (overdueRows.isNotEmpty()) {
-                                item { SectionHeader("期限切れ", MaterialTheme.colorScheme.error) }
-                                items(overdueRows, key = { row -> row.task.id }) { row ->
-                                    TaskRow(row, onToggleCompleted, onItemClick)
+                        if (isIncomplete) {
+                            sections.forEach { section ->
+                                item(key = "header_${section.kind}") {
+                                    SectionHeader(
+                                        text = section.kind.label,
+                                        count = section.rows.size,
+                                        // 期限切れは見出しを赤に（error 色）
+                                        color = if (section.kind == TaskSection.OVERDUE) MaterialTheme.colorScheme.error
+                                        else MaterialTheme.colorScheme.primary,
+                                    )
                                 }
-                            }
-                            if (upcomingRows.isNotEmpty()) {
-                                item { SectionHeader("これから", MaterialTheme.colorScheme.onSurfaceVariant) }
-                                items(upcomingRows, key = { row -> row.task.id }) { row ->
-                                    TaskRow(row, onToggleCompleted, onItemClick)
+                                items(section.rows, key = { row -> row.task.id }) { row ->
+                                    TaskRow(row, isOverdue = section.kind == TaskSection.OVERDUE, onToggleCompleted, onItemClick)
                                 }
                             }
                         } else {
-                            if (completedRows.isEmpty()) {
-                                item { EmptyMessage("完了したタスクはありません") }
-                            }
                             items(completedRows, key = { row -> row.task.id }) { row ->
-                                TaskRow(row, onToggleCompleted, onItemClick)
+                                TaskRow(row, isOverdue = false, onToggleCompleted, onItemClick)
                             }
                         }
                     }
@@ -171,47 +188,155 @@ private fun TaskListContent(
     }
 }
 
+/** Step 73：未完了のタスクを分ける見出し（Claude）。上から順に並ぶ */
+private enum class TaskSection(val label: String) {
+    OVERDUE("期限切れ"),
+    TODAY("今日"),
+    TOMORROW("明日"),
+    THIS_WEEK("今週"),
+    LATER("それ以降"),
+}
+
+private data class TaskSectionRows(val kind: TaskSection, val rows: List<TaskRowItem>)
+
 /**
- * 1 行。ホームの一覧と同じ部品（ScheduleItemRow）に、カレンダー名と押せるかを渡すだけ。
+ * Step 73：期限の近い順に並んだ未完了の行を、見出しごとに分ける（Claude）。中身の無い見出しは返さない。
+ *  期限切れ … 期限が今より前（今日の 9:00 が過ぎていれば、今日の分でも期限切れ）
+ *  今日・明日 … 期限の日付が今日・明日
+ *  今週 … あさって〜今週の土曜（カレンダーと同じく日曜始まり）
+ *  それ以降 … その先
+ */
+private fun List<TaskRowItem>.toSections(now: Instant): List<TaskSectionRows> {
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    val tomorrow = today.plusDays(1)
+    // 日曜始まりの週の最後（土曜）。DayOfWeek.value は月曜 1〜日曜 7 なので % 7 で日曜を 0 にする（Step 23 と同じ）
+    val endOfWeek = today.plusDays((6 - today.dayOfWeek.value % 7).toLong())
+
+    val grouped = groupBy { row ->
+        val date = row.task.dueAt.atZone(zone).toLocalDate()
+        when {
+            row.task.dueAt < now -> TaskSection.OVERDUE
+            date == today -> TaskSection.TODAY
+            date == tomorrow -> TaskSection.TOMORROW
+            date <= endOfWeek -> TaskSection.THIS_WEEK
+            else -> TaskSection.LATER
+        }
+    }
+    // 見出しの順（enum に書いた順）に並べ、中身のある見出しだけ残す
+    return TaskSection.entries.mapNotNull { kind ->
+        grouped[kind]?.let { rows -> TaskSectionRows(kind, rows) }
+    }
+}
+
+/**
+ * Step 73：1 行（Claude）。左に完了のチェック、右に題名、その下に「期限・カレンダーの色の丸と名前」。
+ * 行どうしは細い線で区切る（カードにしないので、1 画面にたくさん入る）。
  */
 @Composable
 private fun TaskRow(
     row: TaskRowItem,
+    isOverdue: Boolean,
     onToggleCompleted: (ScheduleItem.Task) -> Unit,
     onItemClick: (String) -> Unit,
 ) {
-    ScheduleItemRow(
-        // TODO(47-D-6) 4 つを渡す（左の名前と右の値を 1 行ずつ声に出して照合する）
-        //   item … この行のタスク（row の task）
-        //   onClick … 押されたら、この行のタスクの id で onItemClick を鳴らす（ホームの { onItemClick(item.id) } と同じ形）
-        //   canEdit … この行のカレンダーで押せるか（row の canEdit）
-        //   calendarName … この行のカレンダー名（row の calendarName）
-        item = row.task,
-        onClick = { onItemClick(row.task.id) },
-        onToggleCompleted = onToggleCompleted,
-        canEdit = row.canEdit,
-        calendarName = row.calendarName,
-    )
+    val task = row.task
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onItemClick(task.id) }
+                .padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                checked = task.isCompleted,
+                onCheckedChange = { onToggleCompleted(task) },
+                enabled = row.canEdit,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    task.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (task.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Outlined.Schedule,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = if (isOverdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        task.dueAt.atZone(ZoneId.systemDefault()).format(DUE_FORMATTER),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isOverdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, end = 12.dp),
+                    )
+                    val dotColor = row.calendarColor?.let { hex -> Color(hex.toColorInt()) } ?: MaterialTheme.colorScheme.primary
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .background(dotColor, CircleShape),
+                    )
+                    Text(
+                        row.calendarName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        HorizontalDivider(
+            modifier = Modifier.padding(start = 52.dp),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
+    }
 }
 
+/** 見出し（Step 73 で件数を添えた） */
 @Composable
-private fun SectionHeader(text: String, color: Color) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = color,
-        modifier = Modifier.padding(top = 8.dp),
-    )
+private fun SectionHeader(text: String, count: Int, color: Color) {
+    Row(
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, style = MaterialTheme.typography.titleSmall, color = color)
+        Text(
+            "$count",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+    }
 }
 
+/** Step 73：0 件のときの案内（Claude）。大きなチェックの絵と一言 */
 @Composable
-private fun EmptyMessage(text: String) {
-    Text(
-        text,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(vertical = 24.dp),
-    )
+private fun EmptyState(text: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(
+            Icons.Outlined.CheckCircle,
+            contentDescription = null,
+            modifier = Modifier.size(64.dp),
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+        )
+        Text(
+            text,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+    }
 }
+
+/** 期限の書き方（曜日は日本語。Step 64） */
+private val DUE_FORMATTER = DateTimeFormatter.ofPattern("M/d(E) HH:mm", Locale.JAPAN)
 
 // ---- Preview：期限切れ 1 件・これから 1 件（閲覧者のカレンダー）・完了 1 件 ----
 
@@ -228,7 +353,7 @@ private fun previewTask(id: String, title: String, due: String, completed: Boole
 )
 
 private val PREVIEW_ROWS = listOf(
-    TaskRowItem(previewTask("1", "レポート提出", "2020-11-20T14:59:00Z", false), "school", canEdit = true),
+    TaskRowItem(previewTask("1", "レポート提出", "2020-11-20T14:59:00Z", false), "school", canEdit = true, calendarColor = "#3F6FB5"),
     TaskRowItem(previewTask("2", "買い物", "2099-11-23T09:00:00Z", false), "マイカレンダー", canEdit = true),
     TaskRowItem(previewTask("3", "掃除当番", "2099-11-30T09:00:00Z", false), "家族", canEdit = false),
     TaskRowItem(previewTask("4", "申込書", "2026-11-18T09:00:00Z", true), "school", canEdit = true),

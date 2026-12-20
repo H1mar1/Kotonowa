@@ -94,7 +94,7 @@ class TaskListViewModel @Inject constructor(
 
                         // ② 共有カレンダー 1 枚ずつの管
                         val sharedRows: List<Flow<List<TaskRowItem>>> = calendars.map { calendar ->
-                            rowsOfSharedCalendar(calendar.id, calendar.name, uid)
+                            rowsOfSharedCalendar(calendar.id, calendar.name, calendar.color, uid)
                         }
 
                         // ①と②の全部の管を 1 本に束ねる。どれか 1 本でも流れてきたら、全部の最新の並びを 1 つにつなげて流す
@@ -131,6 +131,7 @@ class TaskListViewModel @Inject constructor(
     private fun rowsOfSharedCalendar(
         calendarId: String,
         calendarName: String,
+        calendarColor: String,   // Step 73：行の色の丸（Claude）
         uid: String,
     ): Flow<List<TaskRowItem>> =
         combine(
@@ -146,7 +147,7 @@ class TaskListViewModel @Inject constructor(
 
             // TODO(47-C-3) タスク 1 つずつを、行（TaskRowItem）に変える
             //   すぐ上の observeAllTasks の ① の行と同じ形。カレンダーの名前と canEdit が引数の箱に変わるだけ
-            tasks.map { task -> TaskRowItem(task, calendarName, canEdit = canEdit) }
+            tasks.map { task -> TaskRowItem(task, calendarName, canEdit = canEdit, calendarColor = calendarColor) }
         }
 
     /** 上の「未完了／完了」の切り替え */
