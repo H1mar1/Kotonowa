@@ -1200,6 +1200,18 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 - zip の `tools/icon/*.py`（絵を作ったスクリプト）はリポジトリに入れていない
 - 実機確認（12-21、adb）：アプリ一覧に「こと」のアイコン
 
+### Step 69：下のタブのアイコン（ブランチ `feature/tab-icons`、2026-12-21〜）
+
+**設計（2026-12-21 にユーザーが選択）。** 絵文字（📅 ✅ 💬）を Material Icons の絵に替える。選ばれたタブは塗りつぶし（Filled）、それ以外は線（Outlined）。
+選ばれたタブの絵と文字をさくら色（`primary`）、後ろの丸をうすいさくら（`primaryContainer`）に。依存 `material-icons-extended`（版は Compose BOM）を追加。
+
+| | 内容 | 状態 |
+|---|---|---|
+| 69-A | タスク・チャットの絵（カレンダーのお手本・依存・`tabColors` は Claude） | ✅ 12-21（直しは Claude） |
+| 69-B | 実機確認（明るい・暗いテーマ・未読の点） | ✅ 12-21（Claude が adb で操作。3 つのタブを順に押し、選んだものだけさくら色の塗りつぶし・ほかは線の絵。暗いテーマも同じ。未読のトークが無かったので点は未確認（`BadgedBox` は前のまま）。`FATAL` / `PERMISSION_DENIED` 0 件） |
+
+- 69-A で踏んだところ：`Icons.Filled.CheckCircl`（最後の 1 文字抜け。`Unresolved reference` でビルドが止まる）、チャットの `else` 側も `Icons.Filled.ChatBubble`（**ビルドが通り**、選んでいなくても塗りつぶしのまま → `Icons.Outlined.ChatBubbleOutline`）
+
 ### Step 68：トーク画面の見直し（ブランチ `feature/chat-design`、2026-12-21〜）
 
 **設計（2026-12-21 にユーザーが選択）。** デザインの見直しの続き。① 日が変わるところに「12月19日(土)」の区切り ② 時刻を吹き出しの横（下揃え・内側）に

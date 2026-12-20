@@ -1943,6 +1943,27 @@ Row(verticalAlignment = Alignment.Bottom) { TimeText(…); BubbleBody(…) }
 
 - `Row` の中は**書いた順に左から**並ぶ。自分の発言は「時刻 → 吹き出し」、相手は「吹き出し → 時刻」と順番を入れ替えるだけで、時刻がいつも内側に来る
 
+### (184) 線の絵・塗りの絵のアイコン `Icon(Icons.Filled.〇〇 / Icons.Outlined.〇〇, contentDescription = …)`（2026-12-21、Step 69 で追記）
+
+下のタブの絵を、絵文字から Material Icons（Google の決まったアイコン集）に替えた。依存 `material-icons-extended` を足すと `Icons.〇〇.名前` で使える。
+
+```kotlin
+Icon(
+    if (selected == MainTab.CALENDAR) Icons.Filled.CalendarMonth else Icons.Outlined.CalendarMonth,
+    contentDescription = null,
+)
+```
+
+| 書き方 | 意味 |
+|---|---|
+| `Icons.Filled.名前` | 塗りつぶしの絵。選ばれているときに使う |
+| `Icons.Outlined.名前` | 線だけの絵。選ばれていないときに使う。名前が少し違うものがある（`ChatBubble` ↔ `ChatBubbleOutline`） |
+| `Icon(絵, contentDescription = 説明)` | 絵を描く部品。**色は周りから受け取る**（`Text` と同じ）。絵文字と違ってテーマの色で塗られる |
+| `contentDescription` | 画面の読み上げ機能が読む説明。すぐそばに同じ意味の文字があるなら `null`（二重に読まれないように） |
+
+- 絵文字はスマホの機種ごとに絵が違い、色も変えられない。`Icon` はどの機種でも同じ形で、テーマの色に従う
+- 各絵は `import androidx.compose.material.icons.filled.CalendarMonth` のように 1 つずつ取り込む（Android Studio の Alt+Enter で入る）
+
 ## §4 その他
 
 ### ⑮ `?:` — エルビス演算子

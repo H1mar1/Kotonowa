@@ -46,6 +46,8 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:34.16.0"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
+    // Step 69：下のタブなどの線のアイコン（Material Icons。版は Compose BOM が決める）
+    implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     // Step 61：Google Fonts をダウンロード式で使う（版は Compose BOM が決める）
