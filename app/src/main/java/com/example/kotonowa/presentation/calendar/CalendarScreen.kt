@@ -217,6 +217,8 @@ fun CalendarScreen(
         val message = uiState.errorMessage
 
         val zone = ZoneId.systemDefault()
+        // Step 67：共有カレンダーの id → 名前の表（▼ のメニューに使っている一覧から作る。grammar §4-(173)。Claude）
+        val sharedNames = uiState.calendars.associate { calendar -> calendar.id to calendar.name }
         val dayItems = uiState.items.filter { item ->
             val date = when (item) {
                 is ScheduleItem.Event -> item.startAt
@@ -285,15 +287,27 @@ fun CalendarScreen(
                             items = dayItems,
                             key = { item -> item.id },
                         ) { item ->
+                            // Step 67：マイカレンダーで見ている共有カレンダーのタスクなら、そのカレンダーの名前（それ以外は null）
+                            // TODO(67-B-1) マイカレンダーを開いている（uiState.selectedCalendarId が null）なら、表 sharedNames を item.calendarId で引いた答え、
+                            //   そうでなければ null。if を答えを返す式として使う（§5-㊳）。表を引くのは 65-C-2 と同じ 表[見出し]
+                            //   マイカレンダー自身の予定は表に載っていない（id ＝ 自分の uid）ので、引いても null になる
+                            val otherCalendarName = if(uiState.selectedCalendarId == null) sharedNames[item.calendarId] else null
                             ScheduleItemRow(
                                 item = item,
                                 onClick = { onItemClick(item.id) },
+                                // Step 67：日時の後ろに「・school」のようにカレンダー名（タスク一覧 Step 47 と同じ引数）
+                                calendarName = otherCalendarName,
                                 onToggleCompleted = viewModel::toggleCompleted,
                                 // TODO(38-B-5) 誰の：状態の ／ 何か：書き換えてよいか（38-B-2 と同じものをそのまま渡す）
                                 // TODO(55-F-4) 写しなら（item.linkedFrom が無しでない）、元のカレンダー（item.linkedCalendarId）が
                                 //   書き込めるカレンダーの集まり（uiState.editableCalendarIds）に入っているか。写しでなければ今までどおり uiState.canEdit
                                 //   if を答えを返す式として使う（§5-㊳）。「入っているか」は in（§4-(93)）
-                                canEdit = if (item.linkedFrom != null) item.linkedCalendarId in uiState.editableCalendarIds else uiState.canEdit,
+                                // Step 67（Claude が when に組み替えた）：共有カレンダーのタスクなら、そのカレンダーに書き込めるか
+                                canEdit = when {
+                                    item.linkedFrom != null -> item.linkedCalendarId in uiState.editableCalendarIds
+                                    otherCalendarName != null -> item.calendarId in uiState.editableCalendarIds
+                                    else -> uiState.canEdit
+                                },
                             )
                         }
                     }

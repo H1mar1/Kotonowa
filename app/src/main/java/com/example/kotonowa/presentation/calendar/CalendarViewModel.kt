@@ -15,6 +15,12 @@ import com.example.kotonowa.domain.repository.SelectedCalendarRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -304,7 +310,8 @@ class CalendarViewModel @Inject constructor(
 
         observeJob = viewModelScope.launch {
             try {
-                scheduleRepository.observeItems(id, from, to)
+                // Step 67：マイカレンダーなら共有カレンダーのタスクも束ねた並び（itemsOfMonth。Claude）
+                itemsOfMonth(id, from, to)
                     .collect { list ->
                         // Step 65：日付ごとに束ね、各日の先頭 3 件を印の文字にする（形は Claude。grammar §4-(180)）。
                         //   list は sortAt の順（observeItems の orderBy）で来るので、束ねたあとも各日の中は早い順のまま
@@ -350,6 +357,52 @@ class CalendarViewModel @Inject constructor(
                         isLoading = false,
                         errorMessage = e.message ?: "予定の読み込みに失敗しました"
                     )
+                }
+            }
+        }
+    }
+
+    /**
+     * Step 67：ある月の予定・タスクの管（束ねる形は Claude。grammar §2-(143)・§2-(182)）。
+     *  - 共有カレンダーを開いているとき … そのカレンダーの分だけ（今までどおり）
+     *  - マイカレンダーを開いているとき … マイカレンダーの全部 ＋ 入っている共有カレンダーの**タスクだけ**
+     *    （自分の抱えているタスクの量を棒で見るため。共有カレンダーの予定は混ぜない）
+     * 入っているカレンダーが増えたり減ったりしたら、見張りを張り直す（タスク一覧 Step 47 と同じ flatMapLatest）。
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun itemsOfMonth(id: String, from: Instant, to: Instant): Flow<List<ScheduleItem>> {
+        val own: Flow<List<ScheduleItem>> = scheduleRepository.observeItems(id, from, to)
+        val myUid = uid
+        if (myUid == null || id != myUid) return own
+
+        return calendarRepository.observeMyCalendars(myUid).flatMapLatest { calendars ->
+            // 共有カレンダー 1 枚ずつの管
+            val sharedTasks: List<Flow<List<ScheduleItem>>> = calendars.map { calendar ->
+                scheduleRepository.observeItems(calendar.id, from, to)
+                    // TODO(67-A-1) 流れてくる並び（items）から、タスク（ScheduleItem.Task）だけを取り出す
+                    //   お手本：Step 66-A-1 の .filterIsInstance<ScheduleItem.Event>()（型だけ違う。ここは鎖ではなく items. から書く）
+                    .map { items -> items.filterIsInstance<ScheduleItem.Task> ()}
+                    // 外された直後などに 1 枚が読めなくなっても、全部を止めず「そのカレンダーは 0 件」として続ける（grammar §2-(182)）
+                    .catch { emit(emptyList()) }
+            }
+
+            // 全部の管を 1 本に束ねる。lists[0] がマイカレンダー、その後ろが共有カレンダーたち
+            combine(listOf(own) + sharedTasks) { lists ->
+                val ownItems = lists.first()
+                val sharedItems = lists.drop(1).flatten()
+
+                // マイカレンダーに「写し」（Step 55）を入れてある共有のタスクは、二重に数えないよう元のほうを外す
+                val copiedIds = ownItems.mapNotNull { item -> item.linkedFrom }.toSet()
+                // TODO(67-A-2) 共有のタスク（item）のうち、id が copiedIds に入って「いない」ものだけ残す
+                //   「入っていない」は !in（grammar §4-(93)。45-B の calendar.id !in mutedCalendarIds と同じ）
+                val sharedWithoutCopied = sharedItems.filter { item -> item.id !in copiedIds }
+
+                // 日時の順に並べ直す（各管の中は順番どおりだが、つなげると順番が崩れるため）
+                (ownItems + sharedWithoutCopied).sortedBy { item ->
+                    when (item) {
+                        is ScheduleItem.Event -> item.startAt
+                        is ScheduleItem.Task -> item.dueAt
+                    }
                 }
             }
         }
