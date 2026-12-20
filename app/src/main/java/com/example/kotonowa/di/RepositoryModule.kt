@@ -1,5 +1,7 @@
 package com.example.kotonowa.di
 
+import com.example.kotonowa.domain.repository.ThemeColorRepository
+import com.example.kotonowa.data.local.ThemeColorRepositoryImpl
 import com.example.kotonowa.data.repository.ProfileRepositoryImpl
 import com.example.kotonowa.domain.repository.ProfileRepository
 import com.example.kotonowa.data.local.ReminderSchedulerImpl
@@ -104,4 +106,9 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindProfileRepository(impl: ProfileRepositoryImpl):ProfileRepository
+
+    // テーマの色の窓口（Step 70）。上と同じ形
+    @Binds
+    @Singleton
+    abstract fun bindThemeColorRepository(impl: ThemeColorRepositoryImpl): ThemeColorRepository
 }

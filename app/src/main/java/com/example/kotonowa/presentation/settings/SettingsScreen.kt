@@ -34,12 +34,14 @@ import com.example.kotonowa.ui.theme.KotonowaTheme
  * @param onNavigateBack 「戻る」を押したときに鳴らす呼び鈴
  * @param onLoggedOut ログアウトが済んだときに鳴らす呼び鈴。ログイン画面へ戻るのに使う
  * @param onNotificationSettingsClick 「通知設定」を押したときに鳴らす呼び鈴（Step 45）
+ * @param onThemeColorClick 「テーマの色」を押したときに鳴らす呼び鈴（Step 70）
  */
 @Composable
 fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onLoggedOut: () -> Unit,
     onNotificationSettingsClick: () -> Unit,
+    onThemeColorClick: () -> Unit,
     onProfileClick: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
@@ -57,6 +59,7 @@ fun SettingsScreen(
         onLogoutClick = { viewModel.logout(onDone = onLoggedOut) },
         // 頭脳を通さない（画面を移るだけで、覚えることが無い）ので、呼び鈴をそのまま見た目係へ渡す
         onNotificationSettingsClick = onNotificationSettingsClick,
+        onThemeColorClick = onThemeColorClick,
         modifier = modifier,
     )
 }
@@ -71,6 +74,7 @@ private fun SettingsContent(
     onNavigateBack: () -> Unit,
     onLogoutClick: () -> Unit,
     onNotificationSettingsClick: () -> Unit,
+    onThemeColorClick: () -> Unit,
     onProfileClick: () -> Unit,
     modifier: Modifier = Modifier,
 
@@ -132,6 +136,15 @@ private fun SettingsContent(
                 Text("›")
             }
 
+            // --- テーマの色（Step 70） ---
+            TextButton(
+                onClick = onThemeColorClick,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("テーマの色", modifier = Modifier.weight(1f))
+                Text("›")
+            }
+
             // --- ログアウト ---
             // ★7 押されたら引数で受け取った呼び鈴を鳴らすだけ（行き先は NavHost が決める）
             TextButton(onClick = onLogoutClick) {
@@ -155,6 +168,7 @@ private fun SettingsContentPreview() {
             onNavigateBack = {},
             onLogoutClick = {},
             onNotificationSettingsClick = {},
+            onThemeColorClick = {},
             onProfileClick = {},
         )
     }

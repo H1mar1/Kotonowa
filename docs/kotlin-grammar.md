@@ -4887,6 +4887,26 @@ pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.
 Android の**写真ピッカー**が開くので、アプリは「写真を読む許可」を求めなくてよい（選ばれた 1 枚だけ読める）。
 `ImageOnly` で動画を候補から外す。
 
+### (185) 端末の中の小さなメモ帳 `SharedPreferences`（2026-12-21、Step 70 で追記）
+
+テーマの色のように「この端末でだけ覚えておけばよい、小さな設定」を保存する仕組み。アプリを閉じても消えない（アプリを消すと消える）。
+
+```kotlin
+val prefs = context.getSharedPreferences("kotonowa_settings", Context.MODE_PRIVATE)   // メモ帳を開く（無ければ作る）
+prefs.getString("theme_color", null)          // 読む：見出し "theme_color" の文字。無ければ null
+prefs.edit { putString("theme_color", "SORA") }   // 書く：{ } の中でまとめて書き、最後に保存される
+```
+
+| 書き方 | 意味 |
+|---|---|
+| `getSharedPreferences(名前, MODE_PRIVATE)` | メモ帳を開く。`MODE_PRIVATE` ＝このアプリだけが読める |
+| `getString(見出し, 無いときの値)` | 文字を読む。`getInt` / `getBoolean` もある |
+| `edit { putString(見出し, 値) }` | 書く（`androidx.core` の便利な書き方。`{ }` を抜けると保存される） |
+
+- Firestore と違い**通信しない**ので、読むのが一瞬で終わる。アプリを開いた瞬間から選んだ色で描ける
+- enum は `color.name`（`"SORA"`）で文字にして保存し、読むときは `ThemeColor.entries.firstOrNull { it.name == 文字 }` で戻す（§4-(111) の「境界で文字に変換する」と同じ考え方）。知らない文字なら `?: ThemeColor.SAKURA`
+- 大きなデータや、ほかの端末と共有したいものは Firestore（今回は「その端末だけ」を選んだのでこちら）
+
 ## 追記のしかた（Claude 向け）
 
 新しい文法が出たら、適切な §（節）に**次の丸数字**で追記する。

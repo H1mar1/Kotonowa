@@ -1200,6 +1200,19 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 - zip の `tools/icon/*.py`（絵を作ったスクリプト）はリポジトリに入れていない
 - 実機確認（12-21、adb）：アプリ一覧に「こと」のアイコン
 
+### Step 70：テーマの色を選べるようにする（ブランチ `feature/theme-color-choice`、2026-12-21〜）
+
+**設計（2026-12-21 にユーザーが選択。要件定義書 §3 の「テーマの色」）。** さくらだけだったイメージカラーを 5 色（さくら・そら・わかば・ふじ・みかん）から選べるようにする。
+覚えるのは**その端末だけ**（`SharedPreferences`。grammar §8-(185)）、入口は設定画面の「テーマの色」。**実装はユーザーの依頼で Claude が書いた。**
+
+- `domain/model/ThemeColor`（enum）・`domain/repository/ThemeColorRepository`（`StateFlow` で今の色）・`data/local/ThemeColorRepositoryImpl`・`RepositoryModule`
+- `ui/theme/ThemeColorSchemes.kt`：4 色の色一式（明るい・暗い 34 役ずつ）。主役の色相から Material3 と同じ明るさの段（40・90・10 など）で Claude が計算して組んだ。さくらは `Color.kt` のまま
+- `Theme.kt`：`ThemeColor.colorScheme(darkTheme)` と `KotonowaTheme(themeColor = …)`（省略するとさくら。Preview はそのまま）
+- `MainActivity`：`@Inject lateinit var themeColorRepository` を見張って `KotonowaTheme` に渡す
+- `presentation/settings/theme/`（`ThemeColorScreen` / `ThemeColorViewModel`）・`Routes.THEME_COLOR`・設定画面の行
+- 実機確認（12-21、adb）：設定 → テーマの色 → そら → その場で画面が青に・アプリを閉じて開き直しても青、わかば・ふじ・みかんも升目・「＋」・下のタブに反映、暗いテーマ（みかん）のカレンダーとトーク画面も読める。`FATAL` / `PERMISSION_DENIED` 0 件。確認後はさくらに戻した
+- ✅ みかん（橙）の暗いテーマで主役の淡い橙と期限切れの淡い赤（`error` #FFB4AB）が見分けにくかったので、期限切れの棒だけ暗いテーマで濃い赤 #FF5449 にした（`ColorScheme.overdue`。`ui/theme/WeekendColors.kt`。Claude）。明るいテーマは `error` のまま。adb でみかんの明るい・暗いテーマを確認
+
 ### Step 69：下のタブのアイコン（ブランチ `feature/tab-icons`、2026-12-21〜）
 
 **設計（2026-12-21 にユーザーが選択）。** 絵文字（📅 ✅ 💬）を Material Icons の絵に替える。選ばれたタブは塗りつぶし（Filled）、それ以外は線（Outlined）。

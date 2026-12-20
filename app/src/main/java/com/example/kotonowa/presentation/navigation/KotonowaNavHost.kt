@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.navigation
 
+import com.example.kotonowa.presentation.settings.theme.ThemeColorScreen
 import com.example.kotonowa.presentation.calendarlist.settings.CalendarSettingsScreen
 import com.example.kotonowa.presentation.settings.profile.ProfileScreen
 import java.time.LocalDate
@@ -89,6 +90,9 @@ object Routes {
     // Step 45: 通知設定画面の住所。id は要らない（自分の設定は頭脳がログイン情報から探す）
     // TODO(45-C-1) INVITES と同じ形。名前は NOTIFICATION_SETTINGS、中身の文字は "notification_settings"
     const val NOTIFICATION_SETTINGS = "notification_settings"
+
+    // Step 70：テーマの色を選ぶ画面
+    const val THEME_COLOR = "theme_color"
 
     // Step 47-E: タスク一覧画面の住所。id は要らない（全カレンダーのタスクは頭脳がログイン情報から集める）
     // TODO(47-E-4) NOTIFICATION_SETTINGS と同じ形。名前は TASKS、中身の文字は "tasks"
@@ -423,6 +427,7 @@ fun KotonowaNavHost(
                 onNavigateBack = { navController.popBackStack() },
                 // TODO(45-C-3) 「通知設定」が押されたら、通知設定画面の住所へ行く（すぐ下の CALENDAR_LIST の onAddClick と同じ形）
                 onNotificationSettingsClick = { navController.navigate(Routes.NOTIFICATION_SETTINGS) },
+                onThemeColorClick = { navController.navigate(Routes.THEME_COLOR) },
                 // TODO(58-D-2) Step 58：プロフィールの行が押されたら、プロフィール画面の住所へ行く（すぐ上の onNotificationSettingsClick と同じ形）
                 onProfileClick = { navController.navigate(Routes.PROFILE) },
                 onLoggedOut = {
@@ -445,6 +450,13 @@ fun KotonowaNavHost(
         // Step 45：通知設定画面。戻るは popBackStack（設定画面へ戻る）
         composable(Routes.NOTIFICATION_SETTINGS) {
             NotificationSettingsScreen(
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        // Step 70：テーマの色を選ぶ画面。戻るは設定画面へ
+        composable(Routes.THEME_COLOR) {
+            ThemeColorScreen(
                 onNavigateBack = { navController.popBackStack() },
             )
         }
