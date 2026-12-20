@@ -23,6 +23,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import java.time.LocalDate
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -217,12 +220,19 @@ private fun ChatRoomContent(
                         //   「または」は ||（§5-㉒）。先頭を先に調べると、index - 1 が -1 になるときは右側を見ない（§4-(122) の ||）
                         val showHeader =
                             index == 0 || uiState.messages[index - 1].senderUid != message.senderUid
+                        // Step 68-A：日が変わったところに「12月19日(土)」の区切り（部品 DateDivider と日付の求め方 dateOf は Claude）
+                        // TODO(68-A-1) 先頭（index が 0）か、1 つ前の発言の日付（dateOf(uiState.messages[index - 1])）が、この発言の日付（dateOf(message)）と違うなら true
+                        //   お手本：すぐ上の showHeader（比べるものが「送った人の uid」から「日付」に変わるだけ）
+                        val showDate = index == 0 || dateOf(uiState.messages[index - 1]) != dateOf(message)
+                        if (showDate) DateDivider(dateOf(message))
+                        // 日付の区切りの直後は、同じ人の続きでもアイコンと名前を出し直す（区切りの下から読み始めても誰の発言か分かるように）
+                        val showHeaderAfterDate = showHeader || showDate
                         MessageBubble(
                             message = message,
                             isMine = isMine,
                             // その人の今の名前とアイコン（無ければ null。画面は発言に写した名前で出す）
                             profile = uiState.profiles[message.senderUid],
-                            showHeader = showHeader,
+                            showHeader = showHeaderAfterDate,
                             onLongPress = { onMessageLongPress(message) },
                             onAttachmentClick = onAttachmentClick,   // Step 53-D：型が同じ (String) -> Unit なのでそのまま手渡す（§1-(78) の①）
                         )
@@ -281,55 +291,123 @@ private fun MessageBubble(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = if (isMine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = if (isMine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                // 吹き出しが画面いっぱいに広がらないよう、幅の上限を決める。
-                // 自分の発言にだけ長押しを付ける（他の人の発言は押しても何も起きない。grammar §3-(149)。Claude が書いた）
-                modifier = Modifier
-                    .widthIn(max = 280.dp)
-                    .then(
-                        if (isMine) Modifier.combinedClickable(
-                            onClick = {},
-                            onLongClick = onLongPress
-                        )
-                        else Modifier
-                    ),
-            ) {
-                // Step 53-D：吹き出しの中を「予定のカード」と「一言」の縦 2 段にする（どちらも無いことがある）
-                Column {
-                    // 予定を貼っていればカード（スマートキャストのため、一度 val に受けてから if。Step 18-D の description と同じ）
-                    val attachment = message.attachment
-                    if (attachment != null) {
-                        AttachmentCard(
-                            attachment = attachment,
-                            // TODO(53-D-1) 押されたら：誰の：呼び鈴 onAttachmentClick を ／ 何をする：この写しの予定の id（attachment.itemId）を添えて鳴らす
-                            //   値を添えるので { } で包む（§1-(78) の②。すぐ上の onLongPress = { onMessageLongPress(message) } と同じ形）
-                            onClick = { onAttachmentClick(attachment.itemId) },
-                            // 53-H：カードの上でも長押しで「消しますか？」を出す（自分の発言だけ。Claude が足した）。
-                            //   カードは自分で押されたことを受け取るので、吹き出しの長押しまで届かず、一言の無い発言を消せなかった
-                            onLongPress = if (isMine) onLongPress else null,
-                        )
-                    }
-                    // 一言。予定だけ貼って一言を添えなかった発言は本文が空なので、空の行を出さない
-                    // TODO(53-D-2) 出す条件：この発言の本文（message.text）が「空白だけではない」か（49-D の［送信］の enabled の input.isNotBlank() と同じ係）
-                    if (message.text != "") {
-                        Text(
-                            message.text,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
+            // Step 68-B：時刻を吹き出しの「横の下」に置く（Row の下揃え。Claude）。吹き出しの中身は BubbleBody、時刻は TimeText に分けた
+            Row(verticalAlignment = Alignment.Bottom) {
+                // TODO(68-B-1) 並べる順番。自分の発言は「時刻 → 吹き出し」（時刻が内側＝左）、相手の発言は「吹き出し → 時刻」（時刻が内側＝右）
+                //   if (isMine) { 1 つ目; 2 つ目 } else { 1 つ目; 2 つ目 } の形。{ } の中は 1 行に 1 つずつ書く
+                //   使う部品：TimeText(message, modifier = Modifier.padding(horizontal = 4.dp)) と BubbleBody(message, isMine, onLongPress, onAttachmentClick)
+                if (isMine) {
+                    TimeText(message, modifier = Modifier.padding(horizontal = 4.dp))
+                    BubbleBody(message, isMine, onLongPress, onAttachmentClick)
+                } else {
+                    BubbleBody(message, isMine, onLongPress, onAttachmentClick)
+                    TimeText(message, modifier = Modifier.padding(horizontal = 4.dp))
                 }
             }
-            Text(
-                message.createdAt.atZone(ZoneId.systemDefault()).format(TIME_FORMATTER),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
+
+/** Step 68-B：吹き出しの中身（Step 49〜53 の Surface をそのまま移した。Claude） */
+@Composable
+private fun BubbleBody(
+    message: ChatMessage,
+    isMine: Boolean,
+    onLongPress: () -> Unit,
+    onAttachmentClick: (String) -> Unit,
+) {
+    Surface(
+        // TODO(68-D-1) 吹き出しの形：自分の発言なら MY_BUBBLE_SHAPE（右下だけ小さい角）、そうでなければ OTHER_BUBBLE_SHAPE（左上だけ小さい角）
+        //   お手本：すぐ下の color（if (isMine) A else B）
+        shape = if (isMine) MY_BUBBLE_SHAPE else OTHER_BUBBLE_SHAPE,
+        color = if (isMine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = if (isMine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        // 吹き出しが画面いっぱいに広がらないよう、幅の上限を決める。
+        // 自分の発言にだけ長押しを付ける（他の人の発言は押しても何も起きない。grammar §3-(149)。Claude が書いた）
+        modifier = Modifier
+            .widthIn(max = 280.dp)
+            .then(
+                if (isMine) Modifier.combinedClickable(
+                    onClick = {},
+                    onLongClick = onLongPress
+                )
+                else Modifier
+            ),
+    ) {
+        // Step 53-D：吹き出しの中を「予定のカード」と「一言」の縦 2 段にする（どちらも無いことがある）
+        Column {
+            // 予定を貼っていればカード（スマートキャストのため、一度 val に受けてから if。Step 18-D の description と同じ）
+            val attachment = message.attachment
+            if (attachment != null) {
+                AttachmentCard(
+                    attachment = attachment,
+                    // TODO(53-D-1) 押されたら：誰の：呼び鈴 onAttachmentClick を ／ 何をする：この写しの予定の id（attachment.itemId）を添えて鳴らす
+                    //   値を添えるので { } で包む（§1-(78) の②。すぐ上の onLongPress = { onMessageLongPress(message) } と同じ形）
+                    onClick = { onAttachmentClick(attachment.itemId) },
+                    // 53-H：カードの上でも長押しで「消しますか？」を出す（自分の発言だけ。Claude が足した）。
+                    //   カードは自分で押されたことを受け取るので、吹き出しの長押しまで届かず、一言の無い発言を消せなかった
+                    onLongPress = if (isMine) onLongPress else null,
+                )
+            }
+            // 一言。予定だけ貼って一言を添えなかった発言は本文が空なので、空の行を出さない
+            // TODO(53-D-2) 出す条件：この発言の本文（message.text）が「空白だけではない」か（49-D の［送信］の enabled の input.isNotBlank() と同じ係）
+            if (message.text != "") {
+                Text(
+                    message.text,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        }
+    }
+}
+
+/** Step 68-B：吹き出しの横の小さな時刻「15:16」（Claude） */
+@Composable
+private fun TimeText(message: ChatMessage, modifier: Modifier = Modifier) {
+    Text(
+        message.createdAt.atZone(ZoneId.systemDefault()).format(TIME_FORMATTER),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Step 68-A：日付の区切り「── 12月19日(土) ──」（Claude）。
+ * 真ん中に小さく日付、その左右に細い線（HorizontalDivider を weight(1f) で残りの幅いっぱいに）。
+ */
+@Composable
+private fun DateDivider(date: LocalDate) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+    ) {
+        HorizontalDivider(modifier = Modifier.weight(1f))
+        Text(
+            date.format(DIVIDER_DATE_FORMATTER),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        HorizontalDivider(modifier = Modifier.weight(1f))
+    }
+}
+
+/** Step 68-A：発言を送った日（端末の時計で。Claude） */
+private fun dateOf(message: ChatMessage): LocalDate =
+    message.createdAt.atZone(ZoneId.systemDefault()).toLocalDate()
+
+/** Step 68-A：区切りの日付の型紙 */
+private val DIVIDER_DATE_FORMATTER = DateTimeFormatter.ofPattern("M月d日(E)", Locale.JAPAN)
+
+/**
+ * Step 68-D：吹き出しの形（Claude）。角を 1 つだけ小さくして、しっぽのように「誰の側から出た吹き出しか」を見せる。
+ * 名前付き引数で 4 つの角を指定（grammar §3-(183)）。自分＝右下、相手＝左上（アイコンのある側）
+ */
+private val MY_BUBBLE_SHAPE = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 4.dp, bottomStart = 16.dp)
+private val OTHER_BUBBLE_SHAPE = RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp)
 
 /**
  * 吹き出しの中の、貼った予定のカード（Step 53-D）。
@@ -347,7 +425,7 @@ private fun AttachmentCard(
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier
-            .padding(8.dp)
+            .padding(4.dp)   // Step 68-D：吹き出しとの間を 8 → 4dp に詰め、二重の枠に見えにくくした（Claude）
             .clip(CardDefaults.shape)   // 押したときの波紋をカードの角丸の形に収める
             .combinedClickable(onClick = onClick, onLongClick = onLongPress),
     ) {
@@ -426,9 +504,13 @@ private fun InputBar(
                     placeholder = { Text("メッセージ") },
                     // 長い文は 4 行まで広がり、それ以上は欄の中でスクロール
                     maxLines = 4,
+                    // Step 68-C：角の丸い細長い入力欄
+                    // TODO(68-C-1) 欄の形。角の丸み 24.dp の RoundedCornerShape（お手本：PendingAttachmentChip の shape = RoundedCornerShape(8.dp)）
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.weight(1f),
                 )
-                Button(
+                // Step 68-C：［送信］を丸い矢印のボタンに（FilledIconButton。形・色は Claude。grammar §3-(183)）
+                FilledIconButton(
                     // TODO(49-D-10) 押されたら：呼び鈴 onSend を（渡すだけなので () は付けない。Step 35-E の ⚠️）
                     onClick = onSend,
                     // 送っている途中・空白だけのときは押せない
@@ -437,7 +519,7 @@ private fun InputBar(
                     //   今の input.isNotBlank() の部分を ( ) で包んで、|| で「貼る予定がある」を足す（( ) が無いと && が先に計算されて意味が変わる。§4-(81)）
                     enabled = !isSending && (input.isNotBlank() || attachment != null),
                     modifier = Modifier.padding(start = 8.dp),
-                ) { Text("送信") }
+                ) { Text("➤") }
             }
         }
     }
