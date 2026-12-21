@@ -1189,6 +1189,16 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 - **63-D（12-18）。** カレンダー：上のバーが時計のすぐ下へ・下のタブが細く・日曜赤／土曜青・「12月16日(水)」の見出しと上寄せの薄い案内。暗いテーマも土日が読める。詳細・作成・設定・トーク画面も帯に重ならない。`FATAL` / `PERMISSION_DENIED` 0 件
 - 💡 次の候補：① `Scaffold` の無い画面（詳細・作成など）の背景が、さくらの白ではなく灰色がかった白（窓の既定の背景）② 一覧の行・詳細・作成の曜日が端末の言語で `(Wed)` になる（既存の型紙に `Locale.JAPAN` が無い）③ 予定の印の ❤️
 
+### Step 79：Android 12 以下で通知が出なかったのを直す（ブランチ `fix/notification-permission-old-android`、2026-12-21）
+
+**見つけ方。** 全体の見直しで lint を回したところ、`InlinedApi`（「この項目は API 33 以上が必要（今の最低は 26）」）が 2 件。
+`ReminderWorker`（Step 26）と `KotonowaMessagingService`（Step 42）は、通知を出す前に `POST_NOTIFICATIONS` の許可を確かめて、無ければやめていた。
+この許可は **Android 13 で新しくできた**もので、12 以下には存在しないため、聞くといつも「いいえ」が返る → **Android 8〜12 ではリマインダーもプッシュ通知も 1 つも出なかった**。
+確認に使ってきたエミュレータが Android 16 だったので気づかなかった（許可を求める `MainActivity` の側は Step 26 から `TIRAMISU` で分けていた）。
+
+**直し方（Claude）。** 2 か所とも `Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || checkSelfPermission(…) == GRANTED`。13 より前は確かめずに出す。lint の `InlinedApi` は 0 件に。
+実機確認（12-21）：Android 16 のエミュレータでプッシュ通知（FCM のテスト送信）が今までどおり出る。Android 12 以下は、この Mac にその版のエミュレータが無く未確認。
+
 ### Step 78：操作の確認と、そこで見つけた 2 点の直し（ブランチ `fix/confirm-remove-and-password-mismatch`、2026-12-21）
 
 **Step 73〜77 で試していなかった操作を adb で通した（12-21）。** タスク一覧の 0 件（test のタスクは全部完了済み）→「やることは全部終わりました」。
