@@ -1,6 +1,5 @@
 package com.example.kotonowa.presentation.calendarlist.create
 
-import android.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.kotonowa.domain.model.Calendar
