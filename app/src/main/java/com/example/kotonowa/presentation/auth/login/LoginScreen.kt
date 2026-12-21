@@ -1,5 +1,13 @@
 package com.example.kotonowa.presentation.auth.login
 
+import androidx.compose.ui.text.font.FontWeight
+import com.example.kotonowa.presentation.auth.OrDivider
+import androidx.compose.foundation.layout.Row
+import com.example.kotonowa.presentation.auth.AuthPrimaryButton
+import com.example.kotonowa.presentation.auth.AuthErrorText
+import com.example.kotonowa.presentation.auth.PasswordField
+import com.example.kotonowa.presentation.auth.EmailField
+import com.example.kotonowa.presentation.auth.AuthHeader
 import androidx.compose.foundation.layout.systemBarsPadding
 import android.app.Activity
 import com.example.kotonowa.R
@@ -147,6 +155,7 @@ private fun LoginContent(
     onNavigateToPasswordReset: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Step 75：看板・絵つきの入力欄・大きなボタン・「または」・Google・新規登録の順（Claude）
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -155,111 +164,71 @@ private fun LoginContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(
-            text = "Kotonowa",
-            style = MaterialTheme.typography.headlineLarge,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "ことのわ にログイン",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        AuthHeader(subtitle = "予定もタスクも、みんなで。")
 
         Spacer(Modifier.height(40.dp))
 
-        OutlinedTextField(
+        EmailField(
             value = uiState.email,
             onValueChange = onEmailChange,
-            label = { Text("メールアドレス") },
-            singleLine = true,
             enabled = !uiState.isLoading,
             isError = uiState.errorMessage != null,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Email,
-                imeAction = ImeAction.Next,
-            ),
-            modifier = Modifier.fillMaxWidth(),
         )
-
-        Spacer(Modifier.height(16.dp))
-
-        OutlinedTextField(
-            value = uiState.password,
-            onValueChange = onPasswordChange,
-            label = { Text("パスワード") },
-            singleLine = true,
-            enabled = !uiState.isLoading,
-            isError = uiState.errorMessage != null,
-            visualTransformation = if (uiState.isPasswordVisible) {
-                VisualTransformation.None
-            } else {
-                PasswordVisualTransformation()
-            },
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Password,
-                imeAction = ImeAction.Done,
-            ),
-            trailingIcon = {
-                TextButton(onClick = onTogglePasswordVisibility) {
-                    Text(if (uiState.isPasswordVisible) "隠す" else "表示")
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        if (uiState.errorMessage != null) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = uiState.errorMessage,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        Button(
-            onClick = onLoginClick,
-            enabled = uiState.canSubmit,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            if (uiState.isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.height(20.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-            } else {
-                Text("ログイン")
-            }
-        }
 
         Spacer(Modifier.height(12.dp))
+
+        PasswordField(
+            value = uiState.password,
+            onValueChange = onPasswordChange,
+            isVisible = uiState.isPasswordVisible,
+            onToggleVisibility = onTogglePasswordVisibility,
+            enabled = !uiState.isLoading,
+            isError = uiState.errorMessage != null,
+            // キーボードの「完了」でもログインを始める（押せる状態のときだけ）
+            onDone = { if (uiState.canSubmit) onLoginClick() },
+        )
+
+        AuthErrorText(uiState.errorMessage)
+
+        // パスワードを忘れた方は右寄せの小さなリンク
+        TextButton(
+            onClick = onNavigateToPasswordReset,
+            modifier = Modifier.align(Alignment.End),
+        ) {
+            Text("パスワードを忘れた方", style = MaterialTheme.typography.bodySmall)
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        AuthPrimaryButton(
+            text = "ログイン",
+            onClick = onLoginClick,
+            enabled = uiState.canSubmit,
+            isLoading = uiState.isLoading,
+        )
+
+        OrDivider(modifier = Modifier.padding(vertical = 20.dp))
 
         OutlinedButton(
             onClick = onGoogleLoginClick,
             enabled = !uiState.isLoading,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
         ) {
-            Text("Googleでログイン")
+            Text("G", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text("Googleでログイン", modifier = Modifier.padding(start = 12.dp))
         }
 
+        Spacer(Modifier.height(24.dp))
 
-
-        TextButton(
-            onClick = onNavigateToSignUp,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("サインアップ画面へ")
-        }
-
-        TextButton(
-            onClick = onNavigateToPasswordReset,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("パスワードリセット画面へ")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "はじめての方は",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = onNavigateToSignUp) { Text("新規登録") }
         }
     }
 }
