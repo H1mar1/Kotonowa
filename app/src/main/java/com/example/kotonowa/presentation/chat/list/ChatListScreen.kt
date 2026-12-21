@@ -1,5 +1,8 @@
 package com.example.kotonowa.presentation.chat.list
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.font.FontWeight
+import com.example.kotonowa.presentation.common.SettingsDivider
 import com.example.kotonowa.presentation.common.AvatarIcon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Badge
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -107,6 +109,8 @@ private fun ChatListContent(
                     // 行の見分けは札（roomId）。グループと DM で id が重なることは無いが、札ごと使うと種類も込みで見分けられる（§3-(66)）
                     items(uiState.rows, key = { row -> row.roomId.toString() }) { row ->
                         RoomRow(row = row, onClick = { onRoomClick(row.roomId) })
+                        // Step 77：行と行の間の線は、名前の頭から引く（左の丸の下には引かない。設定画面の SettingsDivider と同じ考え方）
+                        if (row != uiState.rows.last()) SettingsDivider(start = 80.dp)   // いちばん下の行の下には引かない
                     }
                 }
             }
@@ -115,75 +119,73 @@ private fun ChatListContent(
 }
 
 /**
- * トーク一覧の 1 行。左にカレンダーの色の丸（DM は人の絵文字）。
- * 右は 2 段：上の段に名前と（右端に）最後の発言の時刻、下の段に最後の発言（LINE と同じ形。51-H-C）。
- * 読んでいない発言があれば、時刻の右に赤い点（Step 52-C）。
+ * トーク一覧の 1 行（Step 77 で区切り線のリストにした。Claude）。
+ * 左に丸いアイコン、右は 2 段：上の段に名前と（右端に）最後の発言の時刻、下の段に最後の発言と（右端に）未読の赤い点。
+ * 読んでいない発言があるトークは、名前を太字にして時刻をさくら色にする（LINE と同じ考え方）。
  */
 @Composable
 private fun RoomRow(
     row: ChatListRow,
     onClick: () -> Unit,
 ) {
-    Card(
-        onClick = onClick,   // 押せる版の Card（Step 18-A と同じ）
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(16.dp),
+        // Step 60：丸いアイコン（写真 → 絵文字 → 名前の頭文字。背景はグループ＝カレンダーの色／DM＝相手の色）
+        AvatarIcon(
+            photo = row.photoUrl,
+            emoji = row.iconEmoji,
+            color = row.color,
+            name = row.title,
+            size = 52.dp,
+        )
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            // Step 60：丸いアイコン（写真 → 絵文字 → 名前の頭文字。背景はグループ＝カレンダーの色／DM＝相手の色。Claude が書いた）
-            AvatarIcon(
-                photo = row.photoUrl,
-                emoji = row.iconEmoji,
-                color = row.color,
-                name = row.title,
-                size = 48.dp,
-            )
-
-            // 右の 2 段。weight(1f) で丸の残りの幅を全部もらう（§3-(96)）
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // 名前は残りの幅いっぱい。長い名前（メールアドレスなど）は 1 行で「…」と切る（§3-(154)）
-                    Text(
-                        row.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-
-                    // TODO(51-H-13) 右端に出す時刻の文字。誰の：この行の最後の発言の時刻〔箱〕row.lastMessageAt の ／ 何をする：下の toListTime〔係〕で文字にする
-                    //   時刻が無い（まだ誰も話していない）ときは「無し」のまま。だから . ではなく ?.（無ければ呼ばない。§4-(65)）
-                    val time = row.lastMessageAt?.toListTime()
-                    if (time != null) {
-                        Text(
-                            time,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-
-                    // 未読の赤い点（Step 52-C）。中身を書かない Badge() は小さな赤い点（grammar §3-(132)。ホームの ▼ の点と同じ部品）
-                    // TODO(52-C-6) 点を出す条件。誰の：この行〔箱〕row の ／ 何を見る：読んでいない発言があるか〔箱〕hasUnread
-                    //   すぐ上の if (time != null) と同じく、条件が「はい」のときだけ { } の中が描かれる（§3-(77)）。比べる == は要らない（もう「はい／いいえ」が入っている）
-                    if (row.hasUnread) {
-                        Badge(modifier = Modifier.padding(start = 8.dp))
-                    }
-                }
-
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    // TODO(51-H-14) 下の段の文字。最後の発言〔箱〕row.lastMessageText、それが無ければ "まだ発言はありません"
-                    //   「〜がなければ」は ?:（エルビス。§4）。Step 19-C の description ?: "" と同じ形
+                    row.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = if (row.hasUnread) FontWeight.Bold else null,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                val time = row.lastMessageAt?.toListTime()
+                if (time != null) {
+                    Text(
+                        time,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (row.hasUnread) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
                     row.lastMessageText ?: "まだ発言はありません",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,                       // 長い発言は 1 行で「…」と切る
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+                // 未読の赤い点（Step 52-C。中身を書かない Badge() は小さな赤い点。grammar §3-(132)）
+                if (row.hasUnread) {
+                    Badge(modifier = Modifier.padding(start = 8.dp))
+                }
             }
         }
     }
