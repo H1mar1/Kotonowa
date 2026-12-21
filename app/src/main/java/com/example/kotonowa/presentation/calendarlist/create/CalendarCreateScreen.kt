@@ -1,13 +1,22 @@
 package com.example.kotonowa.presentation.calendarlist.create
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import com.example.kotonowa.presentation.common.AvatarIcon
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -27,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.kotonowa.presentation.common.BackIconButton
 import com.example.kotonowa.ui.theme.KotonowaTheme
 
 /**
@@ -77,64 +85,124 @@ private fun CalendarCreateContent(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        // 「←」の絵は押せる範囲（48dp）の真ん中にあるので、外側の 16dp の余白ぶん左へ寄せて、
-        // ほかの画面の上のバーの「←」と同じ位置にそろえる
+    // Step 77：予定の作成画面（Step 72）と同じ形。上に「×・題名・［作成］」のバー、中身は角の丸い面（Claude）
+    Column(modifier = modifier.fillMaxSize()) {
         Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.offset(x = (-12).dp),
         ) {
-            BackIconButton(onClick = onNavigateBack)
-            Text("カレンダーを作成", style = MaterialTheme.typography.titleLarge)
-        }
-
-        // TODO(32-C-2) 名前の入力欄。部品は状態を持たない（§3-(76)）
-        OutlinedTextField(
-            value = uiState.name,
-            onValueChange = onNameChange,
-            label = { Text("名前") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Text("色", style = MaterialTheme.typography.titleMedium)
-
-        // TODO(32-C-3) 色の候補を 1 つずつ丸にして横に並べる（§4-(114)）
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            CALENDAR_COLORS.forEach { hex ->
-                val isSelected = hex==uiState.color
-
-                Surface(
-                    onClick = {onColorChange(hex) },                    // §3-(116)
-                    shape = CircleShape,
-                    color = Color(hex.toColorInt()),       // §3-(115)
-                    border = if (isSelected) {
-                        BorderStroke(3.dp, MaterialTheme.colorScheme.onSurface)
-                    } else {
-                        null
-                    },
-                    modifier = Modifier.size(36.dp),
-                ) { }
+            IconButton(onClick = onNavigateBack, enabled = !uiState.isSaving) {
+                Icon(Icons.Filled.Close, contentDescription = "閉じる")
+            }
+            Text(
+                "カレンダーを作成",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = onSaveClick, enabled = !uiState.isSaving) {
+                Text(if (uiState.isSaving) "作成中…" else "作成")
             }
         }
 
-        val message = uiState.errorMessage
-        if (message != null) {
-            Text(message, color = MaterialTheme.colorScheme.error)
-        }
-
-        // TODO(32-C-4) 通信中は押せなくする
-        Button(
-            onClick = onSaveClick,
-            enabled = !uiState.isSaving,
-            modifier = Modifier.fillMaxWidth(),
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("保存")
+            // 見本：入力中の名前と選んだ色で、トーク一覧やメンバー画面に出るアイコンを先に見せる
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+            ) {
+                AvatarIcon(
+                    photo = null,
+                    emoji = if (uiState.name.isBlank()) "📅" else null,   // 名前が空のうちは「?」ではなくカレンダーの絵
+                    color = uiState.color,
+                    name = uiState.name.ifBlank { null },
+                    size = 72.dp,
+                )
+                Text(
+                    uiState.name.ifBlank { "新しいカレンダー" },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (uiState.name.isBlank()) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                )
+            }
+
+            CreateSection(title = "名前") {
+                OutlinedTextField(
+                    value = uiState.name,
+                    onValueChange = onNameChange,
+                    placeholder = { Text("例：家族、サークル") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            CreateSection(title = "色") {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CALENDAR_COLORS.forEach { hex ->
+                        val isSelected = hex == uiState.color
+                        Surface(
+                            onClick = { onColorChange(hex) },
+                            shape = CircleShape,
+                            color = Color(hex.toColorInt()),
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            // 選んだ色には白い ✓（枠線より、どれを選んだかがひと目で分かる）
+                            if (isSelected) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Filled.Check,
+                                        contentDescription = "選択中",
+                                        tint = Color.White,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            val message = uiState.errorMessage
+            if (message != null) {
+                Text(message, color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+/** 見出しつきの角の丸い面（予定の作成画面の EditSection と同じ色・角） */
+@Composable
+private fun CreateSection(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            content()
         }
     }
 }
