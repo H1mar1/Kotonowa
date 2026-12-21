@@ -15,7 +15,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
@@ -26,6 +25,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.kotonowa.presentation.common.BackIconButton
 import com.example.kotonowa.domain.model.ThemeColor
 import com.example.kotonowa.ui.theme.KotonowaTheme
 import com.example.kotonowa.ui.theme.colorScheme
@@ -65,7 +65,7 @@ private fun ThemeColorContent(
             TopAppBar(
                 title = { Text("テーマの色") },
                 navigationIcon = {
-                    TextButton(onClick = onNavigateBack) { Text("戻る") }
+                    BackIconButton(onClick = onNavigateBack)
                 },
             )
         },

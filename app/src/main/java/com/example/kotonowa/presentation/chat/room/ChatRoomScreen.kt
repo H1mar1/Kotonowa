@@ -3,6 +3,7 @@ package com.example.kotonowa.presentation.chat.room
 import java.util.Locale
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.itemsIndexed
+import com.example.kotonowa.presentation.common.BackIconButton
 import com.example.kotonowa.presentation.common.AvatarIcon
 import com.example.kotonowa.domain.model.ChatProfile
 import androidx.compose.foundation.combinedClickable
@@ -168,7 +169,7 @@ private fun ChatRoomContent(
         topBar = {
             TopAppBar(
                 title = { Text(uiState.title) },
-                navigationIcon = { TextButton(onClick = onNavigateBack) { Text("＜") } },
+                navigationIcon = { BackIconButton(onClick = onNavigateBack) },
             )
         },
         // 入力欄は画面の下に固定。キーボードが出たら、その上に押し上げる（imePadding。grammar §3-(148)）

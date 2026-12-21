@@ -18,7 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,6 +26,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.kotonowa.presentation.common.BackIconButton
 import com.example.kotonowa.domain.model.Invite
 import com.example.kotonowa.domain.model.InviteStatus
 import com.example.kotonowa.domain.model.MemberRole
@@ -82,7 +82,7 @@ private fun InviteListContent(
             TopAppBar(
                 title = { Text("届いた招待") },
                 navigationIcon = {
-                    TextButton(onClick = onNavigateBack) { Text("戻る") }
+                    BackIconButton(onClick = onNavigateBack)
                 },
             )
         },

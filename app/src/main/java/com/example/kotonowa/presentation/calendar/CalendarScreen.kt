@@ -1,5 +1,10 @@
 package com.example.kotonowa.presentation.calendar
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import com.example.kotonowa.ui.theme.overdue
 import java.util.Locale
 import java.time.DayOfWeek
@@ -548,8 +553,12 @@ private fun MonthHeader(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = onPrevious) {
-            Text("<")
+        IconButton(onClick = onPrevious) {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                contentDescription = "前の月",
+                tint = MaterialTheme.colorScheme.primary,
+            )
         }
 
         Text(
@@ -557,8 +566,12 @@ private fun MonthHeader(
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
-        TextButton(onClick = onNext) {
-            Text(">")
+        IconButton(onClick = onNext) {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = "次の月",
+                tint = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }
