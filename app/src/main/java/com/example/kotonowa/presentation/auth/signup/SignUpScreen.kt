@@ -134,12 +134,16 @@ private fun SignUpContent(
                 isVisible = uiState.isPasswordVisible,
                 onToggleVisibility = onTogglePasswordVisibility,
                 enabled = !uiState.isLoading,
-                isError = uiState.errorMessage != null,
+                isError = uiState.errorMessage != null || uiState.isPasswordMismatch,
                 label = "パスワード（もう一度）",
                 onDone = { if (uiState.canSubmit) onSignUpClick() },
             )
 
-            AuthErrorText(uiState.errorMessage)
+            // 登録のエラーが先。無ければ、確認欄が違うときに理由を出す（［登録する］が押せない理由が分かるように）
+            AuthErrorText(
+                uiState.errorMessage
+                    ?: if (uiState.isPasswordMismatch) "パスワードが一致しません" else null,
+            )
 
             Spacer(Modifier.height(24.dp))
 
