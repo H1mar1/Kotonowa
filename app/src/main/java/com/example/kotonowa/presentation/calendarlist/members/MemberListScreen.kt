@@ -1,5 +1,24 @@
 package com.example.kotonowa.presentation.calendarlist.members
 
+import com.example.kotonowa.presentation.common.SettingsDivider
+import com.example.kotonowa.presentation.common.SettingsRow
+import com.example.kotonowa.presentation.common.SettingsSection
+import com.example.kotonowa.presentation.common.BackIconButton
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.OutlinedButton
 import com.example.kotonowa.presentation.common.AvatarIcon
 import androidx.compose.foundation.layout.Column
@@ -115,9 +134,7 @@ private fun MemberListContent(
         topBar = {
             TopAppBar(
                 title = { Text("メンバー") },
-                navigationIcon = {
-                    TextButton(onClick = onNavigateBack) { Text("戻る") }
-                },
+                navigationIcon = { BackIconButton(onClick = onNavigateBack) },
             )
         },
     ) { innerPadding ->
@@ -132,26 +149,28 @@ private fun MemberListContent(
                 CircularProgressIndicator()
             }
         } else {
-            LazyColumn(
+            // Step 74：グループ・招待・メンバーをそれぞれ角の丸い面にまとめる（Claude）。
+            //   名簿は多くても数十人なので、LazyColumn をやめて Column ＋スクロールにした（面の中に行を並べるため）
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
             ) {
                 // エラーは一覧の「上に 1 行」出す。一覧と入れ替えない。
-                // 肩書きの変更に失敗しただけで、名簿まで見えなくなると困るため（§3-(120) の item）
+                // 肩書きの変更に失敗しただけで、名簿まで見えなくなると困るため
                 val message = uiState.errorMessage
                 if (message != null) {
-                    item {
-                        Text(
-                            message,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(16.dp),
-                        )
-                    }
+                    Text(
+                        message,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
                 }
 
-                // Step 59：いちばん上にグループのアイコンと名前。オーナー・編集者には［編集］（Claude が書いた）
-                item {
+                // Step 59：いちばん上にグループのアイコンと名前。オーナー・編集者には［編集］
+                SettingsSection {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -163,55 +182,57 @@ private fun MemberListContent(
                             name = uiState.groupName,
                             size = 56.dp,
                         )
-                        Text(
-                            uiState.groupName,
-                            style = MaterialTheme.typography.titleLarge,
-                            modifier = Modifier.weight(1f).padding(start = 16.dp),
-                        )
+                        Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
+                            Text(uiState.groupName, style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                "メンバー ${uiState.members.size} 人",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         if (uiState.canEditGroup) {
-                            OutlinedButton(onClick = onEditGroup) { Text("編集") }
+                            OutlinedButton(onClick = onEditGroup) {
+                                Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Text("編集", modifier = Modifier.padding(start = 4.dp))
+                            }
                         }
                     }
                 }
 
-                // 招待の欄は名簿の上に 1 つだけ置く（§3-(120) の item）。オーナーにしか出さない。
+                // 招待の欄。オーナーにしか出さない
                 // TODO(35-E-2) 出す条件。誰の：状態の ／ 何か：自分がオーナーか（34-D-3 の showControls の前半と同じ）
                 if (uiState.isOwner) {
-                    item {
-                        InviteSection(
-                            email = uiState.inviteEmail,
-                            role = uiState.inviteRole,
-                            isInviting = uiState.isInviting,
-                            message = uiState.inviteMessage,
-                            onEmailChange = onInviteEmailChange,
-                            onRoleChange = onInviteRoleChange,
-                            onInvite = onInvite,
-                        )
-                    }
+                    InviteSection(
+                        email = uiState.inviteEmail,
+                        role = uiState.inviteRole,
+                        isInviting = uiState.isInviting,
+                        message = uiState.inviteMessage,
+                        onEmailChange = onInviteEmailChange,
+                        onRoleChange = onInviteRoleChange,
+                        onInvite = onInvite,
+                    )
                 }
 
-                // TODO(34-D-2) 行の見分け方。誰の：この行の人の ／ 何で見分ける：uid（名簿の住所でもある）
-                //   お手本は CalendarListScreen の key = { calendar -> calendar.id }（§3-(66)）
-                items(uiState.members, key = { member -> member.uid }) { member ->
-                    MemberRow(
-                        member = member,
-                        // TODO(34-D-3) ボタンを出すか。「自分がオーナー」かつ「この行の人はオーナーではない」
-                        //   オーナー自身の行に出すと、自分を閲覧者に落としたり外したりできてしまう（ルールでも禁じる。34-E）
-                        //   「〜ではない」は !=（§5-㉒ の == の逆）
-                        showControls = uiState.isOwner && member.role != MemberRole.OWNER,
-                        // TODO(34-D-4) 誰の：この画面の呼び鈴を ／ 何をする：「この行の人の uid」と「行から来た肩書き」を添えて鳴らす
-                        onChangeRole = { role -> onChangeRole(member.uid, role) },
-                        // TODO(34-D-4) 誰の：この画面の呼び鈴を ／ 何をする：「この行の人の uid」を添えて鳴らす
-                        onRemove = { onRemove(member.uid) },
-                        // TODO(51-G-9) ［メッセージ］を出すか。この行が自分ではないとき（自分とは DM できない）
-                        //   「〜ではない」は !（Step 38-B の !uiState.canEdit と同じ）
-                        showMessage = !member.isMe,
-                        // この行の人の部屋を開いている途中か（押した行のボタンだけ止める）
-                        isOpeningDm = uiState.openingDmUid == member.uid,
-                        // TODO(51-G-10) 誰の：この画面の呼び鈴を ／ 何をする：この行の人（member）を添えて鳴らす
-                        //   すぐ上の onRemove = { onRemove(member.uid) } と同じ形（{ } で包む。§1-(78) の②）
-                        onMessage = { onMessage(member) },
-                    )
+                SettingsSection(title = "メンバー") {
+                    uiState.members.forEachIndexed { index, member ->
+                        if (index > 0) SettingsDivider(start = 72.dp)
+                        MemberRow(
+                            member = member,
+                            // TODO(34-D-3) ボタンを出すか。「自分がオーナー」かつ「この行の人はオーナーではない」
+                            //   オーナー自身の行に出すと、自分を閲覧者に落としたり外したりできてしまう（ルールでも禁じる。34-E）
+                            showControls = uiState.isOwner && member.role != MemberRole.OWNER,
+                            // TODO(34-D-4) 誰の：この画面の呼び鈴を ／ 何をする：「この行の人の uid」と「行から来た肩書き」を添えて鳴らす
+                            onChangeRole = { role -> onChangeRole(member.uid, role) },
+                            // TODO(34-D-4) 誰の：この画面の呼び鈴を ／ 何をする：「この行の人の uid」を添えて鳴らす
+                            onRemove = { onRemove(member.uid) },
+                            // TODO(51-G-9) ［メッセージ］を出すか。この行が自分ではないとき（自分とは DM できない）
+                            showMessage = !member.isMe,
+                            // この行の人の部屋を開いている途中か（押した行のボタンだけ止める）
+                            isOpeningDm = uiState.openingDmUid == member.uid,
+                            // TODO(51-G-10) 誰の：この画面の呼び鈴を ／ 何をする：この行の人（member）を添えて鳴らす
+                            onMessage = { onMessage(member) },
+                        )
+                    }
                 }
             }
         }
@@ -219,11 +240,11 @@ private fun MemberListContent(
 }
 
 /**
- * メンバー 1 行。名前と肩書き、オーナーが見ているときだけ右側にボタン 2 つ。
+ * メンバー 1 行（Step 74 で作り直した。Claude）。左にアイコン、名前と肩書き（自分なら「（自分）」）、
+ * 右に 💬（自分以外）と「︙」のメニュー（オーナーが見ているとき、オーナー以外の行だけ）。
  *
- * 肩書きの変更は DropdownMenu にせず、「もう一方にする」ボタン 1 つにしている。
- * オーナー以外の肩書きは編集者と閲覧者の 2 つしか無いので、切り替えで足りる。
- * メニューにすると「どの行のメニューが開いているか」を UiState に持つ必要が出てくる（Step 26 の isReminderMenuOpen と同じ）。
+ * 肩書きの変更は「もう一方にする」1 つ（オーナー以外の肩書きは編集者と閲覧者の 2 つしか無い）。
+ * メニューが開いているかは、この行の中だけの見た目の状態なので remember で持つ（覚えておく必要が無い）。
  */
 @Composable
 private fun MemberRow(
@@ -236,51 +257,59 @@ private fun MemberRow(
     onMessage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // 左：名前と肩書き。weight(1f) で残りの幅を全部もらい、ボタンを右端に押しやる（§3-(96)）
-            Column(modifier = Modifier.weight(1f)) {
-                Text(member.name, style = MaterialTheme.typography.titleMedium)
-                Text(member.role.label(), style = MaterialTheme.typography.labelMedium)
+    var menuOpen by remember { mutableStateOf(false) }
 
-                // Step 51-G：［メッセージ］は名前の下に置く（右側はオーナーのボタン 2 つで埋まっているため）。
-                //   オーナーかどうかに関係なく、自分以外の行には出す（同じカレンダーの人なら誰とでも DM できる）
-                if (showMessage) {
-                    TextButton(
-                        onClick = onMessage,
-                        enabled = !isOpeningDm, // 開いている途中は押せない（二度押し防止）
-                        contentPadding = PaddingValues(0.dp), // 左端を名前と揃える（Step 24 B-5 と同じ）
-                    ) {
-                        Text(if (isOpeningDm) "開いています…" else "💬 メッセージ")
+    SettingsRow(
+        label = if (member.isMe) "${member.name}（自分）" else member.name,
+        supporting = member.role.label(),
+        modifier = modifier,
+        leading = {
+            AvatarIcon(
+                photo = member.photoUrl,
+                emoji = member.iconEmoji,
+                color = member.iconColor,
+                name = member.name,
+                size = 40.dp,
+            )
+        },
+        trailing = {
+            if (showMessage) {
+                IconButton(
+                    onClick = onMessage,
+                    enabled = !isOpeningDm, // 開いている途中は押せない（二度押し防止）
+                ) {
+                    Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "メッセージ")
+                }
+            }
+            if (showControls) {
+                // TODO(34-D-5) 切り替え先の肩書き。今が編集者なら閲覧者、そうでなければ編集者（値を返す if。§5-(68)）
+                val nextRole =
+                    if (member.role == MemberRole.EDITOR) MemberRole.VIEWER else MemberRole.EDITOR
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "その他")
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("${nextRole.label()}にする") }, // §6-㉖
+                            onClick = {
+                                menuOpen = false
+                                // TODO(34-D-5) 誰の：この行の呼び鈴を ／ 何をする：切り替え先の肩書きを添えて鳴らす
+                                onChangeRole(nextRole)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("外す", color = MaterialTheme.colorScheme.error) },
+                            onClick = {
+                                menuOpen = false
+                                onRemove()
+                            },
+                        )
                     }
                 }
             }
-
-            if (showControls) {
-                // TODO(34-D-5) 切り替え先の肩書き。今が編集者なら閲覧者、そうでなければ編集者（値を返す if。§5-(68)）
-                //   誰の：この行の人の肩書きが ／ 何か：編集者（MemberRole.EDITOR）と同じか
-                val nextRole =
-                    if (member.role == MemberRole.EDITOR) MemberRole.VIEWER else MemberRole.EDITOR
-
-                // TODO(34-D-5) 誰の：この行の呼び鈴を ／ 何をする：切り替え先の肩書きを添えて鳴らす
-                TextButton(onClick = { onChangeRole(nextRole) }) {
-                    Text("${nextRole.label()}にする") // §6-㉖
-                }
-
-                // TODO(34-D-5) 「外す」の呼び鈴。添えるものが無い () -> Unit 同士なので、そのまま渡す（§1-(78) の①）
-                TextButton(onClick = onRemove) {
-                    Text("外す", color = MaterialTheme.colorScheme.error)
-                }
-            }
-        }
-    }
+        },
+    )
 }
 
 /**
@@ -300,15 +329,9 @@ private fun InviteSection(
     onInvite: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
+    // Step 74：見出しつきの角の丸い面に（Claude）
+    SettingsSection(modifier = modifier, title = "メンバーを招待") {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text("メンバーを招待", style = MaterialTheme.typography.titleMedium)
-
-            Spacer(Modifier.height(8.dp))
 
             OutlinedTextField(
                 // TODO(35-E-3) 今の値と、変化の返し先。ScheduleEditScreen の「タイトル」の欄と同じ形（value / onValueChange）

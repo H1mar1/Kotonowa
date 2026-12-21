@@ -1,5 +1,7 @@
 package com.example.kotonowa.presentation.settings
 
+import com.example.kotonowa.domain.model.ThemeColor
+import com.example.kotonowa.domain.repository.ThemeColorRepository
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.catch
@@ -29,7 +31,11 @@ class SettingsViewModel @Inject constructor(
     private val selectedCalendarRepository: SelectedCalendarRepository, // 選択中のカレンダーの掲示板（Step 33-A）
     private val pushTokenRepository: PushTokenRepository, // プッシュ通知の宛先の登録係（Step 41）
     profileRepository: ProfileRepository, // プロフィールの窓口（Step 58）。下の profile を作るときだけ使うので private val は付けない
+    themeColorRepository: ThemeColorRepository, // Step 74：「テーマの色」の行に今の色の名前を出すため（Claude）
 ) : ViewModel() {
+
+    /** Step 74：今のテーマの色。設定画面の行の右に「さくら」などと出す */
+    val themeColor: StateFlow<ThemeColor> = themeColorRepository.themeColor
 
     /** ログイン中のユーザー。ログインしていなければ null。 */
 

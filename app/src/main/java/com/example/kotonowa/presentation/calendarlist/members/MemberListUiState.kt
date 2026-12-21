@@ -16,6 +16,10 @@ data class MemberItem(
     // Step 51-G：この行が自分か。自分の行には［メッセージ］を出さない（自分とは DM できない）。
     //   画面は uid を比べず、頭脳が決めた「はい／いいえ」を見るだけ（Step 38 の canEdit と同じ分担）
     val isMe: Boolean,
+    // Step 74：行の左に出すその人のアイコン（名簿の行に写してある。Step 58〜60）
+    val photoUrl: String? = null,
+    val iconEmoji: String? = null,
+    val iconColor: String? = null,
 )
 
 /**
