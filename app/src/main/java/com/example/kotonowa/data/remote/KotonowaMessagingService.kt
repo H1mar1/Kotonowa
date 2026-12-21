@@ -5,6 +5,7 @@ import android.Manifest
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -151,10 +152,13 @@ class KotonowaMessagingService : FirebaseMessagingService() {
      */
     private fun showNotification(title: String, body: String, chatCalendarId: String?, dmChatId: String?) {
         // Android 13 以降は許可が無いと出せない（grammar §8-(100)。ReminderWorker と同じ）
-        val granted = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.POST_NOTIFICATIONS,
-        ) == PackageManager.PERMISSION_GRANTED
+        // ⚠️ この許可は Android 13 で新しくできたもの。12 以下には存在せず、聞くといつも「いいえ」が返るので、
+        //   13 より前は確かめずに出してよい（その頃は許可が要らない）。この条件が無いと 12 以下で通知が 1 つも出なかった（Step 79）
+        val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
         if (!granted) return
 
         // 通知 id は「今の時刻」から作る。届いた通知が前の通知を上書きせず、並んで出る（grammar §8-(105) の ⚠️）

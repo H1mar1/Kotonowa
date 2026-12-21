@@ -4,6 +4,7 @@ import com.example.kotonowa.R
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -62,10 +63,13 @@ class ReminderWorker @AssistedInject constructor(
 
         // Android 13 以降は許可が無いと通知を出せない（grammar §8-(100)）。
         // 出せないだけでやり直す意味は無いので、ここも失敗として終える。
-        val granted = ContextCompat.checkSelfPermission(
-            applicationContext,
-            Manifest.permission.POST_NOTIFICATIONS,
-        ) == PackageManager.PERMISSION_GRANTED
+        // ⚠️ この許可は Android 13 で新しくできたもの。12 以下には存在せず、聞くといつも「いいえ」が返るので、
+        //   13 より前は確かめずに出してよい（その頃は許可が要らない）。この条件が無いと 12 以下で通知が 1 つも出なかった（Step 79）
+        val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+                applicationContext,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
         if (!granted) return Result.failure()
 
         // Step 56：どの予定の予約か。Step 55 以前の予約には入っていないので、無ければ読み直さずに今までどおり鳴らす
