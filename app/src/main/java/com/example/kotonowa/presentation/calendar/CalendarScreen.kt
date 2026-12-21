@@ -1,5 +1,14 @@
 package com.example.kotonowa.presentation.calendar
 
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -17,7 +26,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,7 +38,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -121,10 +128,10 @@ fun CalendarScreen(
                                             }
                                         },
                                     ) {
-                                        Text(
-                                            text = " ▼",
-                                            style = MaterialTheme.typography.titleLarge,
-                                            color = MaterialTheme.colorScheme.onSurface,
+                                        Icon(
+                                            Icons.Filled.ArrowDropDown,
+                                            contentDescription = "カレンダーを切り替える",
+                                            tint = MaterialTheme.colorScheme.onSurface,
                                         )
                                     }
                                 }
@@ -175,6 +182,7 @@ fun CalendarScreen(
                                             else "届いた招待（要メール確認）"
                                         )
                                     },
+                                    leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null) },
                                     // TODO(36-D-3-4) 下の「カレンダーの管理」と同じ形。先にメニューを閉じてから、呼び鈴 onInvitesClick を鳴らす
                                     onClick = {
                                         viewModel.closeCalendarMenu()
@@ -185,7 +193,8 @@ fun CalendarScreen(
 
                             // 別の画面へ行く 2 つ。先にメニューを閉じておかないと、戻ってきたとき開いたままになる
                             DropdownMenuItem(
-                                text = { Text("＋ 新しいカレンダー") },
+                                text = { Text("新しいカレンダー") },
+                                leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
                                 onClick = {
                                     viewModel.closeCalendarMenu()
                                     onCreateCalendarClick()
@@ -193,6 +202,7 @@ fun CalendarScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text("カレンダーの管理") },
+                                leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
                                 onClick = {
                                     viewModel.closeCalendarMenu()
                                     onManageCalendarsClick()
@@ -202,8 +212,8 @@ fun CalendarScreen(
                     }
                 },
                 actions = {
-                    TextButton(onClick = onSetting) {
-                        Text("設定⚙️")
+                    IconButton(onClick = onSetting) {
+                        Icon(Icons.Outlined.Settings, contentDescription = "設定")
                     }
 
                 }
@@ -215,7 +225,7 @@ fun CalendarScreen(
             //   出さないときは何も描かない（Scaffold は空っぽの floatingActionButton を許す）
             if (uiState.canEdit) {
                 FloatingActionButton(onClick = { onAddClick(uiState.selectedDate) }) {
-                    Text("＋")
+                    Icon(Icons.Filled.Add, contentDescription = "予定・タスクを追加")
                 }
             }
         },
@@ -284,10 +294,10 @@ fun CalendarScreen(
                         modifier = Modifier.padding(top = 24.dp),
                     )
 
+                    // Step 80：区切り線のリストにしたので、行と行の間の余白はやめた（下だけ「＋」に隠れない余白）
                     else -> LazyColumn(
                         modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
                     ) {
                         items(
                             items = dayItems,
@@ -326,118 +336,95 @@ fun CalendarScreen(
 }
 
 /**
- * 1 行の見た目のうち、状態（予定 / タスク未完了 / タスク完了）で変わるものをまとめた入れ物。
- *
- * ラベルと色を別々の `when` で選ぶと同じ判定を何度も書くことになり、
- * 状態が増えたときに片方だけ直し忘れる。判定は 1 回にして、結果をここに詰める。
- */
-private data class RowStyle(
-    val label: String,
-    val badgeColor: Color,
-    val badgeContentColor: Color,
-    /** タイトルの文字色。完了したタスクだけ控えめにする。 */
-    val titleColor: Color,
-    /** タイトルの装飾。打ち消し線を引かないときは null。 */
-    val titleDecoration: TextDecoration?,
-)
-
-/**
  * 一覧の 1 行。予定（Event）とタスク（Task）で表示を変える。
  *
- * 見た目だけを担当し、データの取得や判断は [CalendarViewModel] が済ませている。
- * Step 47 でタスク一覧画面（presentation/tasks/）からも使うため、private から internal にした（grammar §4-(131)）。
+ * Step 80（Claude）：タスク一覧（Step 73）と同じ、区切り線のリストの形にした（カードと「予定」「タスク未完了」のバッジをやめた）。
+ * 左は予定なら印（Step 65。無ければ小さな丸）、タスクなら完了のチェック。題名の下に 🕒 日時と、あればカレンダー名。
  *
- * @param calendarName 日時の後ろに小さく出すカレンダー名（Step 47。タスク一覧だけが渡す。ホームは 1 つのカレンダーしか出さないので省略）
+ * @param calendarName 日時の後ろに小さく出すカレンダー名（Step 67。マイカレンダーで共有カレンダーのタスクを見ているときだけ）
  */
 @Composable
 internal fun ScheduleItemRow(
     item: ScheduleItem,
     onClick: () -> Unit,
     onToggleCompleted: (ScheduleItem.Task) -> Unit,
-    // TODO(38-B-3) 完了チェックを押せるか（Step 38）。型は「はい／いいえ」。既定値は付けない
-    //   （付けると呼ぶ側が渡し忘れてもビルドが通り、閲覧者でも押せるままになる）
+    // 完了チェックを押せるか（Step 38）。既定値は付けない（付けると渡し忘れてもビルドが通り、閲覧者でも押せるままになる）
     canEdit: Boolean,
     modifier: Modifier = Modifier,
     calendarName: String? = null,
 ) {
-    val rowStyle = when (item) {
+    val isDone = item is ScheduleItem.Task && item.isCompleted
+    val whenText = when (item) {
         is ScheduleItem.Event ->
-            RowStyle(
-                label = "予定",
-                badgeColor = MaterialTheme.colorScheme.primaryContainer,
-                badgeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                titleColor = MaterialTheme.colorScheme.onSurface,
-                titleDecoration = null,
-            )
+            if (item.allDay) "終日"
+            else "${item.startAt.toTimeText()}～${item.endAt.toTimeText()}"
 
-        is ScheduleItem.Task ->
-            if (item.isCompleted) RowStyle(
-                label = "タスク完了",
-                badgeColor = MaterialTheme.colorScheme.surfaceVariant,
-                badgeContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                titleColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                titleDecoration = TextDecoration.LineThrough,
-            )
-            else RowStyle(
-                label = "タスク未完了",
-                badgeColor = MaterialTheme.colorScheme.tertiaryContainer,
-                badgeContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                titleColor = MaterialTheme.colorScheme.onSurface,
-                titleDecoration = null,
-            )
+        is ScheduleItem.Task -> "期限 ${item.dueAt.toTimeText()}"
     }
 
-    val subText = when (item) {
-        is ScheduleItem.Event ->
-            if (item.allDay) "${item.startAt.toDateText()} 終日"
-            else "${item.startAt.toDisplayText()}～${item.endAt.toTimeText()}"
-
-        is ScheduleItem.Task -> "期限 ${item.dueAt.toDisplayText()}"
-
-    }
-
-
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        onClick = onClick
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (item is ScheduleItem.Task) {
-                    Checkbox(
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // 左の 48dp：タスクはチェック、予定は印（チェックと同じ幅にして、題名の頭をそろえる）
+            Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                when (item) {
+                    is ScheduleItem.Task -> Checkbox(
                         checked = item.isCompleted,
                         onCheckedChange = { onToggleCompleted(item) },
-                        // TODO(38-B-4) 押せる条件。誰の：この行が受け取った ／ 何か：canEdit
-                        //   false だと灰色になり、押しても onCheckedChange が鳴らない（MemberListScreen の招待ボタンと同じ enabled）
                         enabled = canEdit,
                     )
+
+                    is ScheduleItem.Event -> {
+                        val mark = item.mark
+                        if (mark != null) {
+                            Text(mark, style = MaterialTheme.typography.titleMedium)
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+                            )
+                        }
+                    }
                 }
-                Surface(
-                    color = rowStyle.badgeColor,
-                    contentColor = rowStyle.badgeContentColor,
-                    shape = MaterialTheme.shapes.small,
-                ) {
-                    Text(
-                        rowStyle.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     item.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = rowStyle.titleColor,
-                    textDecoration = rowStyle.titleDecoration,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    textDecoration = if (isDone) TextDecoration.LineThrough else null,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Outlined.Schedule,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        // 日付は上の見出し（12月21日(月)）に出ているので、ここは時刻だけ
+                        if (calendarName != null) "$whenText ・ $calendarName" else whenText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
             }
-            Spacer(Modifier.height(4.dp))
-            // カレンダー名があれば「期限 11/23(日) 23:59 ・ school」のように後ろに付ける（Step 47）
-            Text(
-                if (calendarName != null) "$subText ・ $calendarName" else subText,
-                style = MaterialTheme.typography.bodySmall,
-            )
         }
+        HorizontalDivider(
+            modifier = Modifier.padding(start = 52.dp),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
     }
 }
 
@@ -759,7 +746,12 @@ private fun MonthGridPreview() {
  */
 @Composable
 private fun CheckMark(visible: Boolean) {
-    Text(if (visible) "✓" else "")
+    // Step 80：文字の ✓ を絵に。選んでいない行も同じ 24dp の場所を空けて、名前の頭をそろえる（§3-(123)）
+    Box(modifier = Modifier.size(24.dp)) {
+        if (visible) {
+            Icon(Icons.Filled.Check, contentDescription = "表示中", tint = MaterialTheme.colorScheme.primary)
+        }
+    }
 }
 
 /**

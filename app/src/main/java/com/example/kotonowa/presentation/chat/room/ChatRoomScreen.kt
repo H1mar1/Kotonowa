@@ -1,5 +1,11 @@
 package com.example.kotonowa.presentation.chat.room
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import java.util.Locale
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -497,7 +503,9 @@ private fun InputBar(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Step 53-F：予定を貼る（Claude が書いた）。送っている途中は押せない
-                TextButton(onClick = onOpenPicker, enabled = !isSending) { Text("📎") }
+                IconButton(onClick = onOpenPicker, enabled = !isSending) {
+                    Icon(Icons.Filled.AttachFile, contentDescription = "予定を貼る")
+                }
                 OutlinedTextField(
                     // TODO(49-D-9) 今の値と、変化の返し先（MemberListScreen の招待のメール欄と同じ形）
                     value = input,
@@ -520,7 +528,7 @@ private fun InputBar(
                     //   今の input.isNotBlank() の部分を ( ) で包んで、|| で「貼る予定がある」を足す（( ) が無いと && が先に計算されて意味が変わる。§4-(81)）
                     enabled = !isSending && (input.isNotBlank() || attachment != null),
                     modifier = Modifier.padding(start = 8.dp),
-                ) { Text("➤") }
+                ) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "送信") }
             }
         }
     }
@@ -553,7 +561,7 @@ private fun PendingAttachmentChip(attachment: ChatAttachment, onClear: () -> Uni
                 )
                 Text(attachment.toCardWhenText(), style = MaterialTheme.typography.bodySmall)
             }
-            TextButton(onClick = onClear) { Text("✕") }
+            IconButton(onClick = onClear) { Icon(Icons.Filled.Close, contentDescription = "貼るのをやめる") }
         }
     }
 }
