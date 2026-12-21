@@ -1,5 +1,21 @@
 package com.example.kotonowa.presentation.auth.passwordreset
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.outlined.MarkEmailRead
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.Row
+import com.example.kotonowa.presentation.auth.AuthPrimaryButton
+import com.example.kotonowa.presentation.auth.AuthErrorText
+import com.example.kotonowa.presentation.auth.PasswordField
+import com.example.kotonowa.presentation.auth.EmailField
+import com.example.kotonowa.presentation.auth.AuthHeader
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -64,90 +80,106 @@ private fun PasswordResetContent(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = "パスワードの再設定",
-            style = MaterialTheme.typography.headlineLarge,
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        Text(
-            text = "登録したメールアドレスに再設定用のリンクを送ります",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        OutlinedTextField(
-            value = uiState.email,
-            onValueChange = onEmailChange,
-            label = { Text("メールアドレス") },
-            singleLine = true,
-            enabled = !uiState.isLoading,
-            isError = uiState.errorMessage != null,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Email,
-                imeAction = ImeAction.Done,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        if (uiState.errorMessage != null) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = uiState.errorMessage,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.fillMaxWidth()
-
-            )
-        }
-
-        if (uiState.isEmailSent) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "メールを送信しました",
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.bodySmall,
-                //modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-
-        Button(
-            onClick = onSendClick,
-            enabled = uiState.canSubmit,
-            modifier = Modifier.fillMaxWidth(),
+    // Step 75：ログイン画面と同じ形。送ったら「メールを送りました」の案内に切り替える（Claude）
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            if (uiState.isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.height(20.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
+            if (!uiState.isEmailSent) {
+                AuthHeader(subtitle = "パスワードの再設定", iconSize = 64.dp)
+
+                Spacer(Modifier.height(16.dp))
+
+                Text(
+                    "登録したメールアドレスに、新しいパスワードを決めるためのリンクを送ります",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+
+                Spacer(Modifier.height(24.dp))
+
+                EmailField(
+                    value = uiState.email,
+                    onValueChange = onEmailChange,
+                    enabled = !uiState.isLoading,
+                    isError = uiState.errorMessage != null,
+                    imeAction = ImeAction.Done,
+                    onDone = { if (uiState.canSubmit) onSendClick() },
+                )
+
+                AuthErrorText(uiState.errorMessage)
+
+                Spacer(Modifier.height(24.dp))
+
+                AuthPrimaryButton(
+                    text = "送信",
+                    onClick = onSendClick,
+                    enabled = uiState.canSubmit,
+                    isLoading = uiState.isLoading,
                 )
             } else {
-                Text("送信")
+                // 送ったあと：大きな ✉ と案内。入力欄は隠す
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(96.dp)
+                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                ) {
+                    Icon(
+                        Icons.Outlined.MarkEmailRead,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(48.dp),
+                    )
+                }
+
+                Spacer(Modifier.height(24.dp))
+
+                Text("メールを送りました", style = MaterialTheme.typography.headlineSmall)
+
+                Spacer(Modifier.height(12.dp))
+
+                Text(
+                    "${uiState.email} に再設定用のリンクを送りました。\nメールのリンクから新しいパスワードを決めてください。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+
+                Spacer(Modifier.height(32.dp))
+
+                AuthPrimaryButton(
+                    text = "ログイン画面に戻る",
+                    onClick = onNavigateBack,
+                    enabled = true,
+                    isLoading = false,
+                )
+
+                AuthErrorText(uiState.errorMessage)
+
+                TextButton(
+                    onClick = onSendClick,
+                    enabled = uiState.canSubmit,
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Text(if (uiState.isLoading) "送信中…" else "届かないときはもう一度送る")
+                }
+            }
+
+            if (!uiState.isEmailSent) {
+                Spacer(Modifier.height(24.dp))
+                TextButton(onClick = onNavigateBack) { Text("ログイン画面に戻る") }
             }
         }
-        // TODO: 「ログイン画面に戻る」の TextButton
-        //  onClick に onNavigateBack を渡す（カッコは付けない）
 
-        TextButton(
-            onClick = onNavigateBack,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("ログイン画面に戻る")
+        IconButton(onClick = onNavigateBack, modifier = Modifier.padding(4.dp)) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
         }
     }
 }
@@ -164,6 +196,19 @@ private fun PasswordResetContentPreview() {
             uiState = PasswordResetUiState(
                 email = "kotonowa@example.com",
             ),
+            onEmailChange = {},
+            onSendClick = {},
+            onNavigateBack = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "送ったあと")
+@Composable
+private fun PasswordResetSentPreview() {
+    KotonowaTheme {
+        PasswordResetContent(
+            uiState = PasswordResetUiState(email = "kotonowa@example.com", isEmailSent = true),
             onEmailChange = {},
             onSendClick = {},
             onNavigateBack = {},
