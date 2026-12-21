@@ -26,7 +26,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.kotonowa.presentation.common.BackIconButton
 import com.example.kotonowa.presentation.calendarlist.create.CALENDAR_COLORS
 import com.example.kotonowa.presentation.common.AvatarIcon
 import com.example.kotonowa.presentation.common.IconPicker
@@ -106,7 +106,7 @@ private fun ProfileContent(
         topBar = {
             TopAppBar(
                 title = { Text("プロフィール") },
-                navigationIcon = { TextButton(onClick = onNavigateBack) { Text("戻る") } },
+                navigationIcon = { BackIconButton(onClick = onNavigateBack) },
             )
         },
     ) { innerPadding ->

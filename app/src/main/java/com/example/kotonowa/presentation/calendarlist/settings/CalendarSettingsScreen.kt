@@ -19,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +31,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.kotonowa.presentation.common.BackIconButton
 import com.example.kotonowa.presentation.common.AvatarIcon
 import com.example.kotonowa.presentation.common.IconPicker
 import com.example.kotonowa.presentation.common.loadSquareJpeg
@@ -89,7 +89,7 @@ private fun CalendarSettingsContent(
         topBar = {
             TopAppBar(
                 title = { Text("グループの設定") },
-                navigationIcon = { TextButton(onClick = onNavigateBack) { Text("戻る") } },
+                navigationIcon = { BackIconButton(onClick = onNavigateBack) },
             )
         },
     ) { innerPadding ->
