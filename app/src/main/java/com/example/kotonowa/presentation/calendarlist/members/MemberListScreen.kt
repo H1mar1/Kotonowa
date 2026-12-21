@@ -1,5 +1,7 @@
 package com.example.kotonowa.presentation.calendarlist.members
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.AlertDialog
 import com.example.kotonowa.presentation.common.SettingsDivider
 import com.example.kotonowa.presentation.common.SettingsRow
 import com.example.kotonowa.presentation.common.SettingsSection
@@ -258,6 +260,29 @@ private fun MemberRow(
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    // 「外す」の確認の小窓を開いているか（Step 78。画面を回しても閉じないよう rememberSaveable）
+    var confirmRemove by rememberSaveable { mutableStateOf(false) }
+
+    if (confirmRemove) {
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text("${member.name}さんを外しますか？") },
+            text = { Text("このカレンダーの予定・タスクとトークが見られなくなります。もう一度入るには招待が必要です。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmRemove = false
+                        onRemove()
+                    },
+                ) {
+                    Text("外す", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemove = false }) { Text("やめる") }
+            },
+        )
+    }
 
     SettingsRow(
         label = if (member.isMe) "${member.name}（自分）" else member.name,
@@ -302,7 +327,7 @@ private fun MemberRow(
                             text = { Text("外す", color = MaterialTheme.colorScheme.error) },
                             onClick = {
                                 menuOpen = false
-                                onRemove()
+                                confirmRemove = true   // すぐには外さず、確認の小窓を出す
                             },
                         )
                     }

@@ -15,6 +15,13 @@ data class SignUpUiState(
     val errorMessage: String? = null,
     val isSignUpSuccess: Boolean = false,
 ) {
+    /**
+     * 確認欄に何か打ったのに、上のパスワードと違うか（Step 78）。
+     * 確認欄が空のうちは「違う」と言わない（打ち始める前から赤くなると驚くため）。
+     */
+    val isPasswordMismatch: Boolean
+        get() = passwordConfirm.isNotEmpty() && password != passwordConfirm
+
     /** サインアップボタンを押せる状態かどうか。 */
     val canSubmit: Boolean
         get() = email.isNotBlank() && password.isNotBlank() && password == passwordConfirm && !isLoading
