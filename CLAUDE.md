@@ -1201,6 +1201,12 @@ school2 の `+tester` を「編集者にする」→「閲覧者にする」、�
 - サインアップで確認欄が上のパスワードと違うとき、赤枠と「パスワードが一致しません」（`SignUpUiState.isPasswordMismatch`。確認欄が空のうちは出さない）。今までは［登録する］が押せなくなるだけで理由が出なかった
 - 実機確認（12-21、adb）：不一致で一言が出て、合わせると消える／school2 で「外す」→ 小窓 →［やめる］で `+tester` が残る（［外す］は押していない）。`FATAL` / `PERMISSION_DENIED` 0 件
 
+⚠️ **Google ログインが Mac で動かなかった（12-21 に直した）。** エミュレータに Google アカウントを足しても「この端末にGoogleアカウントが登録されていません」。
+Logcat の `Auth` に「This android application is not registered to use OAuth2.0」（このアプリは Google ログインを使う登録がされていない）。
+Firebase に登録していた SHA-1 は Step 12 の **Windows の debug の鍵**だけで、Mac の debug の鍵（`DD:C8:52:D0:…:1D:BD:FB`）が無かった。
+ユーザーの許可を得て `firebase apps:android:sha:create <アプリ id> <SHA-1>` で追加（Windows の分は残した）→ すぐにアカウント選択が出て、Google アカウントでホームまで入れた。`google-services.json` の差し替えは不要だった。
+**パソコンを変えたら、そのパソコンの debug の鍵の SHA-1 を Firebase に足す**（`keytool -list -v -keystore ~/.android/debug.keystore -storepass android`）
+
 ### Step 77：トーク一覧・カレンダー作成画面の見直し（ブランチ `feature/chatlist-create-design`、2026-12-21〜）
 
 **設計（2026-12-21 にユーザーが選択）。** 実装はユーザーの依頼で Claude が書いた。Step 76 のブランチから切った（カレンダー作成画面の同じ行を触るため）。
