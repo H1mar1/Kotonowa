@@ -1189,6 +1189,56 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 - **63-D（12-18）。** カレンダー：上のバーが時計のすぐ下へ・下のタブが細く・日曜赤／土曜青・「12月16日(水)」の見出しと上寄せの薄い案内。暗いテーマも土日が読める。詳細・作成・設定・トーク画面も帯に重ならない。`FATAL` / `PERMISSION_DENIED` 0 件
 - 💡 次の候補：① `Scaffold` の無い画面（詳細・作成など）の背景が、さくらの白ではなく灰色がかった白（窓の既定の背景）② 一覧の行・詳細・作成の曜日が端末の言語で `(Wed)` になる（既存の型紙に `Locale.JAPAN` が無い）③ 予定の印の ❤️
 
+### Step 81：予定の場所と地図（ブランチ `feature/event-place`、2026-12-22〜）
+
+**設計は `docs/requirements.md` の「予定の場所と地図」（2026-12-22 にユーザーが選択）。** 場所は予定だけ。文字で入れる（🔍 で `Geocoder`）／地図でピンを置く（`Geocoder` で住所を逆引き）の両方。
+詳細画面に小さな地図、押すと Google マップ。トークのカードにも 📍。お金をかけない：Maps SDK for Android（無料・無制限）・マップ ID なし・Places API なし。
+
+| | 内容 | 状態 |
+|---|---|---|
+| 81-A | API キー（ユーザーが Google Cloud で作成・絞り込み）＋ `local.properties` ＋ マニフェスト ＋ 依存 `maps-compose` 8.2.0（Claude） | ✅ 12-22 |
+| 81-B | `domain/model/Place`（名前・緯度・経度）＋ `Event.place` ＋ 保存・読み込み | ✅ 12-30（81-B-3〜5 の直しは Claude） |
+| 81-C | Google マップを開く係（`presentation/common/GoogleMaps.kt`。URL を組み立てる `googleMapsUrl()`・開く `openInGoogleMaps`）＋テスト `GoogleMapsUrlTest`（Claude） | ✅ 12-31（2 か所とも穴はユーザー。テスト 3 件通過） |
+| 81-D | 作成・編集画面：場所の欄＋🔍＋「地図で選ぶ」画面（ピン・逆引き）。D-1 文字の欄（`placeName` ＋点の 2 つ・`ScheduleEditUiState.toPlace()` は Claude）／D-2 🔍／D-3 地図で選ぶ | D-1 ✅ 12-31（D-1-c・e の直しは Claude）／D-2 ✅ 12-31（D-2-a・d・f の直しは Claude）／D-3 ✅ 12-31（D-3-b・c・f は Claude）。どれも adb 確認済み |
+| 81-E | 詳細画面：場所の行＋小さな地図＋押すと Google マップ（`PlaceMiniMap.kt`・`DetailRow` の `onClick` は Claude） | ✅ 12-31（E-1 の直しは Claude。adb 確認済み） |
+| 81-F | トークのカードに場所＋ルール・関数（`LINKED_CONTENT_FIELDS`・添付の欄）（Claude）＋公開 | ✅ 12-31（3 か所とも一発で正解。12-31 に公開） |
+| 81-G | 実機確認 | ✅ 12-31（Claude が adb で操作） |
+
+- 81-A：キーは `local.properties` の `MAPS_API_KEY`（Git に入らない）。`build.gradle.kts` が読んで `manifestPlaceholders` に入れ、マニフェストの `com.google.android.geo.API_KEY` に差し込む。
+  Google Cloud 側で「Android アプリ `com.example.kotonowa` ＋ この Mac の SHA-1」「Maps SDK for Android だけ」に絞った。**パソコンを変えたら、そのパソコンの SHA-1 をキーの制限にも足す**（Step 78 の Firebase と同じ）。
+  ⚠️ `android { }` の中で `java.util.Properties()` と書くと `java` が Java の設定を指して `Unresolved reference 'util'`。ファイルの先頭で `import java.util.Properties`。
+  版：`maps-compose` は最新 10.0.0 が Kotlin 2.5・`core-ktx` 1.19.1 を要求するので、Compose BOM 2026.01・`core-ktx` 1.17 で作られた **8.2.0**（8.2.2 から BOM が 2026.03 に上がる）
+- 81-B で踏んだところ：`"place" to place`（カードをそのまま渡した。`Any?` なので**ビルドが通り**、Firestore が勝手に表にして `hasPoint` まで保存する → `FIELD_PLACE to place?.toPlaceMap()`）、
+  緯度・経度にお手本の `?: return null` まで写した（**ビルドが通り**、点の無い文字だけの場所が読み込みで丸ごと消える）、`DocumentSnapshot.toPlace()`（〔型〕に頼んだ。本人の中なので左は要らない）
+- 81-C で踏んだところ：`Intent(Intent.ACTION_VIEW, place.googleMapsUrl())`（`.toUri()` 抜け。依頼書は「文字と `Uri`」でしか作れず `None of the following candidates is applicable` でビルドが止まった）
+- 81-D-1 で踏んだところ：`placeName = item.place ?.name`（`?: ""` 抜け。`String?` を `String` の箱に入れられずビルドが止まった）、欄の `value = uiState.mark`（印の〔箱〕。今回は型が `String?` で止まったが、型が同じならビルドが通り欄に絵文字が出る）
+- 81-D-1（12-31、adb）：マイカレンダーに「PlaceTest」（場所 `Shibuya Station`）を作成 → 詳細 →［編集］で場所の欄に戻ってくる・タスクに切り替えると欄が消える。`FATAL` / `PERMISSION_DENIED` 0 件。PlaceTest は 81-D-2 以降の確認用に残してある
+- 81-D-2：窓口 `PlaceSearchRepository`（約束）＋ `data/local/GeocoderPlaceSearchRepository`（Claude）。Android 13 以上は `GeocodeListener` を `suspendCancellableCoroutine` で待ち、12 以下は古い同期の呼び出しを `withContext(Dispatchers.IO)` で（grammar §2-(188)）。
+  探している間に文字が打ち直されたら古い答えは捨てる（`it.placeName.trim() != name`）。キーボードの「検索」でも探す（§3-(189)）。
+  ⚠️ エミュレータで**最初の 1 回は `GmsGeocoder: forward geocoding network failure` で失敗**し、2 回目から見つかった（通信は生きていた）。1 回で「動かない」と判断しない
+- 81-D-2 で踏んだところ：`it.copy(place.latitude = place.longitude, …)`（`copy` の左に `place.` を付けた＋緯度に経度。`'val' cannot be reassigned` でビルドが止まった。左は状態の項目名、`place.` は右の値の側）、
+  🔍 の `enabled = uiState.placeName.isBlank()`（`Not` 抜け。**ビルドが通り**、文字があると押せず空だと押せる＝門番に帰されて一度も働かない）、
+  `@Binds … (impl: GeocoderPlaceSearchRepository): GeocoderPlaceSearchRepository`（`:` の右に実装。約束 `PlaceSearchRepository` を誰も配れない）
+- 81-D-2（12-31、adb）：PlaceTest の編集で 🔍 →「📍 地図の場所が見つかりました」（今回は 1 回目で見つかった）→ 保存 → 開き直しても「📍」が出る（点が保存された）→ 1 文字消すと「📍」が消える（保存せずに閉じた）。`FATAL` / `PERMISSION_DENIED` 0 件
+- 81-D-3：「地図で選ぶ」は NavHost の行き先にせず、作成画面の上の**画面いっぱいの小窓**（`PlacePickerDialog.kt`。`Dialog` ＋ `usePlatformDefaultWidth = false`）にした（結果を持ち帰る配管が要らない・頭脳を共有できる）。
+  小窓の中のピンは `pickerLatitude` / `pickerLongitude`、決まった点は `placeLatitude` / `placeLongitude` と分けて持つ（× で閉じても決まった点が残る）。［この場所にする］で `findName` → 住所の文字（先頭の「日本、」と郵便番号を外す）。
+  Claude が答えを入れて adb で先に確認：**地図が表示された（API キーが効いている）**・保存済みの点にピン・押した所の住所「東京都渋谷区道玄坂２丁目５−１ 日拓渋谷駅前ビル」が欄に入った（保存はしていない）
+- 81-D-3 で踏んだところ：`openPlacePicker` と `onPickerPointChange` の `copy` の左を `placeLatitude` / `placeLongitude`（清書した点）にした＋経度に `it.placeLatitude`。
+  どれも `Double?` 同士で**ビルドが通り**、小窓にピンが出ない・［この場所にする］が押せない・開いただけで経度に緯度が入って点が壊れる。小窓の中で触るのは `picker…` だけ。`onMapClick` の穴は空のままだった
+- 81-D-3（12-31、adb）：PlaceTest →［地図で選ぶ］→ 保存済みの点にピン → スクランブル交差点のあたりを押す →［この場所にする］→ 欄に住所・「📍」→ もう一度開いて別の所を押して × → 欄と点はそのまま → 保存 → 開き直すと住所と「📍」、地図のピンも交差点。`FATAL` / `PERMISSION_DENIED` 0 件。**これで 81-D は完了**
+- 81-E：小さな地図は指で動かせなくした（詳細画面のスクロールを地図が横取りしないため。`MapUiSettings` で全部止める）。押すと行と同じく Google マップ。
+  Claude が答えを入れて adb で先に確認：PlaceTest の詳細に「📍 東京都渋谷区道玄坂…」の行（テーマの色＋「›」）と交差点にピンの地図 → 行・地図を押すと Google マップのアプリがその点で開く。
+  💡 Google マップには座標（`35.659…,139.699…`）で渡すので、Google マップ側の見出しも座標になる（場所の名前は出ない）
+- 81-E-1 で踏んだところ：`(ScheduleItem as? ScheduleItem.Event)?.place`（`as?` の左に〔型〕。`does not have a companion object, so it cannot be used as an expression` でビルドが止まった。左は実物の〔箱〕`item`）。E-2〜4 は一発で正解
+- 81-E（12-31、adb）：PlaceTest の詳細に住所の行と地図 → 行・地図のどちらを押しても Google マップが開く → タスク（fdfdfd）の詳細には場所の行が出ない。`FATAL` / `PERMISSION_DENIED` 0 件
+- 81-F（Claude の分）：関数 `LINKED_CONTENT_FIELDS` に `"place"`。`sameValue` を表の中身まで比べるように直した（`===` のままだと場所の付いた予定はリマインダーだけ直しても「編集しました」の通知と書き写しが走る）。
+  ルール `isValidAttachment` に、無くてもよい `place`（`isValidAttachmentPlace`：name・latitude・longitude だけ・本物の予定の場所と 3 つとも同じ）。
+  `ChatRepositoryImpl`：写しの表の中に `place` の表（場所が無ければ欄ごと書かない＝ルールの `'place' in a` で今までの写しが通る）
+- **81-G（12-31、adb）。** ルール・関数（13 個）を公開 → PlaceTest を［貼る］で school へ → 新しいルールで送れ、カードに「📍 東京都渋谷区…」→ 📍 の行で Google マップ・カードのほかの所で詳細画面。
+  ［追加］で school へ写し → 元の場所を「Tokyo Tower」に直して保存 → school の写しも「Tokyo Tower」（`syncLinkedCopies`）。確認用の写しは外し、トークの発言は消した。`FATAL` / `PERMISSION_DENIED` 0 件。
+  PlaceTest（マイカレンダー・場所は Tokyo Tower）は残してある。**これで Step 81 は完了。**
+  ⚠️ adb で入力中に BACK でキーボードを閉じようとすると、作成画面ごと閉じて保存されない（キーボードが出ていないときは画面の「戻る」になる）
+
 ### Step 80：ホームとトーク画面の記号を絵に・ホームの一覧の見直し・片付け（ブランチ `feature/home-icons-cleanup`、2026-12-21）
 
 **設計（2026-12-21 にユーザーが選択）。** 実装はユーザーの依頼で Claude が書いた。

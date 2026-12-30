@@ -27,6 +27,10 @@ data class ChatAttachment(
     val isTask: Boolean,
     val at: Instant,
     val allDay: Boolean,
+    //  place      … Step 81：予定の場所の写し。タスクや場所の無い予定は null（カードに 📍 の行を出さない）
+    // TODO(81-F-1) 場所の写しの項目。名前は place、中身は「Place、または無し」、既定値は null
+    //   お手本：ScheduleItem の Event の val place: Place? = null,（81-B-2 で書いたもの）。既定値があるので、今までの ChatAttachment(…) の呼び出しは書き換えなくてよい
+    val place: Place? = null
 )
 
 /**
@@ -43,6 +47,9 @@ fun ScheduleItem.toChatAttachment(): ChatAttachment = when (this) {
         isTask = false,
         at = startAt,      // 予定は開始の時刻
         allDay = allDay,
+        // TODO(81-F-2) 予定の場所を写す。左は ChatAttachment の項目名 place、右はこの予定（本人）の〔箱〕place
+        //   お手本：すぐ上の allDay = allDay（左右が同じ綴り。左は「作る写しの項目名」、右は「本人の箱」。§0 の「同じ綴りが 2 回出るとき」）
+        place=place,
     )
     // TODO(53-F-6) タスクの枝。すぐ上の Event の枝と同じ形で、違うのは 3 か所だけ
     //   isTask は「はい」、at は期限（Task の dueAt）、allDay はタスクにはないので いつも「いいえ」

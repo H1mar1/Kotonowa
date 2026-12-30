@@ -817,6 +817,35 @@ combine(listOf(own) + sharedTasks) { lists ->      // lists ＝ [マイの並び
 
 - `.catch` を 1 枚ずつの管に付けているのは、外された直後のカレンダーが `PERMISSION_DENIED` になっても**束ね全体が止まらない**ようにするため。束ねたあとに付けると、1 枚の失敗で全部が止まる
 
+### (188) 「答えが出たら知らせて」を suspend で待つ `suspendCancellableCoroutine { cont -> … cont.resume(答え) }`（2026-12-31、Step 81-D-2 で追記。Claude が書いた部分）
+
+`GeocoderPlaceSearchRepository` の中身。ユーザーが書く穴ではないが、読めるように説明しておく。
+
+Android 13 以上の Geocoder は、`suspend` ではなく「**答えが出たら、この係（リスナー）に知らせて**」という形で答えを返す。
+このアプリの窓口は `suspend fun findPoint(…)`（待てる関数。§2-⑨）にそろえたいので、間に**待ち合わせの札**を挟む。
+
+```kotlin
+suspendCancellableCoroutine { cont ->                   // ① ここで一旦止まり、札（cont）をもらう
+    geocoder.getFromLocationName(name, 1, object : Geocoder.GeocodeListener {
+        override fun onGeocode(addresses: MutableList<Address>) {
+            cont.resume(addresses.firstOrNull())        // ② 答えが来たら、札で「再開して、答えはこれ」
+        }
+        override fun onError(errorMessage: String?) {
+            cont.resumeWithException(IOException(…))   // ③ 失敗なら「再開して、ただしエラー」
+        }
+    })
+}
+```
+
+| 部分 | 読み方 |
+|---|---|
+| `suspendCancellableCoroutine { cont -> }` | 「ここで止まって待つ。再開の合図は `cont`（continuation＝続き）でする」。取り止め（画面を閉じた）にも対応する |
+| `object : Geocoder.GeocodeListener { … }` | その場で作る「知らせを受ける係」。`override fun` の 2 つ（成功・失敗）が知らせの受け口 |
+| `cont.resume(値)` | 止まっていたところを、答え `値` を持って再開する |
+
+Android 12 以下は古い「その場で答えが出るまで待つ」形しか無いので、画面が固まらないよう §2-(170) の `withContext(Dispatchers.IO)` で裏の作業場に任せる。
+どちらにするかは `if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)`（Android 13 以上か。Step 79 と同じ見分け方）で分ける。
+
 ## §3 Compose 特有
 
 ### ⑪ `remember` 系 — 作り直しを防ぐ
@@ -1963,6 +1992,57 @@ Icon(
 
 - 絵文字はスマホの機種ごとに絵が違い、色も変えられない。`Icon` はどの機種でも同じ形で、テーマの色に従う
 - 各絵は `import androidx.compose.material.icons.filled.CalendarMonth` のように 1 つずつ取り込む（Android Studio の Alt+Enter で入る）
+
+### (189) 入力欄の右の部品 `trailingIcon` ／ キーボードの「検索」`ImeAction.Search` と `KeyboardActions(onSearch = { })`（2026-12-31、Step 81-D-2 で追記）
+
+```kotlin
+OutlinedTextField(
+    leadingIcon = { Icon(…) },                                        // 左の絵（81-D-1）
+    trailingIcon = { IconButton(onClick = onPlaceSearch) { Icon(…) } }, // 右の部品
+    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+    keyboardActions = KeyboardActions(onSearch = { onPlaceSearch() }),
+)
+```
+
+| 部分 | 読み方 |
+|---|---|
+| `trailingIcon = { … }` | 欄の**右端**に置く部品（スロット。§3-(83)）。`trailing`（トレイリング）＝後ろ側。左は `leadingIcon` |
+| `ImeAction.Search` | キーボードの右下のボタンを「検索」（🔍）にする（§3-(129) の `KeyboardOptions` に足す項目） |
+| `KeyboardActions(onSearch = { … })` | そのボタンが押されたときにすること |
+
+⚠️ `onClick = onPlaceSearch`（`( )` なし）と `onSearch = { onPlaceSearch() }`（`{ }` で包んで `( )` あり）で書き方が違う。
+`onClick` は型が `() -> Unit` で呼び鈴と同じ形なので**そのまま渡せる**（§1-(78) の①）。`onSearch` は Compose から「どのキーか」の情報を 1 つ受け取る形なので、`{ }` で包んで受け流し、中で鳴らす（①と②の違い）。
+
+### (190) アプリの中に地図を出す `GoogleMap(cameraPositionState = …, onMapClick = { latLng -> })` ／ 画面いっぱいの小窓 `Dialog(properties = DialogProperties(usePlatformDefaultWidth = false))`（2026-12-31、Step 81-D-3 で追記）
+
+```kotlin
+val cameraPositionState = rememberCameraPositionState {
+    position = CameraPosition.fromLatLngZoom(LatLng(35.681, 139.767), 11f)
+}
+GoogleMap(
+    cameraPositionState = cameraPositionState,
+    onMapClick = { latLng -> onPointChange(latLng.latitude, latLng.longitude) },
+) {
+    Marker(state = rememberUpdatedMarkerState(position = pin))
+}
+```
+
+| 部分 | 読み方 |
+|---|---|
+| `LatLng(緯度, 経度)` | Google の地図の部品が使う「緯度・経度の組」の〔型〕。このアプリの `Place` とは別物（地図の部品の都合で決まった形） |
+| `rememberCameraPositionState { position = … }` | 地図の**カメラ**（どこを・どれだけ寄って映すか）を覚えておく箱。`{ }` は**最初の 1 回だけ**動く（あとは指で動かした位置を覚える） |
+| `CameraPosition.fromLatLngZoom(場所, 寄り具合)` | 「この場所を真ん中に、この寄り具合で」。寄り具合は数が大きいほど近い（11 ≒ 市、16 ≒ 駅のまわり） |
+| `GoogleMap(…) { … }` | 地図そのもの。最後の `{ }` の中に、地図の**上に乗せる物**（ピンなど）を書く（スロット。§3-(83)） |
+| `onMapClick = { latLng -> … }` | 地図が押されたら、押された所（`LatLng`）を受け取ってすること（§1-(78) の②） |
+| `Marker(state = rememberUpdatedMarkerState(position = 場所))` | ピン。`Updated` の付いた版は、`position` が変わるたびにピンを動かす |
+
+`Dialog(onDismissRequest = …)` は、今の画面の上に別の窓を重ねる部品（`AlertDialog` の中身を自分で描く版）。既定では端の余白が残るので、
+`DialogProperties(usePlatformDefaultWidth = false)` で「Android の既定の幅を使わない」＝画面いっぱいにする。
+
+**詳細画面の小さな地図（Step 81-E）**は、`uiSettings = MapUiSettings(scrollGesturesEnabled = false, zoomGesturesEnabled = false, …)` で指の操作を全部止めている。
+スクロールする画面の中に動く地図を置くと、上下に動かしたつもりの指を地図が横取りして、画面が動かせなくなるため。
+
+💡 地図の表示には 81-A の API キーが要る。キーが違うと、地図の所が**灰色の四角**になり、Logcat に `Authorization failure` と出る。
 
 ## §4 その他
 
@@ -3762,6 +3842,38 @@ profiles[message.senderUid]   // 見出し（uid）で引く。無ければ null
 **なぜ表にするのか。** 発言は何十個もあり、それぞれ「送った人の今の名前」が要る。並びのままだと発言ごとに `firstOrNull { }` で探し直すことになるが、
 表にしておけば `表[uid]` の 1 回で引ける（Step 52 の `lastReadAt[readKey]` と同じ）。
 
+### (186) 小数の型 `Double` ／ 書類の中の表を自前の型に組み立てる（2026-12-22、Step 81-B で追記）
+
+**① `Double`（ダブル）— 点の付いた数（小数）の〔型〕**
+
+| 〔型〕 | 入るもの | このアプリの例 |
+|---|---|---|
+| `Int` | 点の無い数（整数） | リマインダーの「何分前」`reminderMinutesBefore` |
+| `Long` | 点の無い、もっと大きな数 | Firestore の `getLong(…)` が返す数 |
+| `Double` | **点の付いた数** | 緯度 `35.658`・経度 `139.701`（Step 81） |
+
+緯度・経度は小数なので `Int` には入らない（入れると `35` で切れて、地図の点が数十 km ずれる）。
+`Double?` のように `?` を付けると「小数、または無し」（§1 の `?` と同じ）。Firestore は小数をそのまま保存・読み込みできるので、`Date` のような変換は要らない。
+
+**② 書類の中の表 → 自前の型（`toPlace()`）**
+
+§4-(151) の③「表を読む」に、`Place(…)` を組み立てるところまで足した形。
+
+```kotlin
+val map = get(FIELD_PLACE) as? Map<*, *> ?: return null      // 表でなければ「場所なし」
+val name = map[FIELD_PLACE_NAME] as? String ?: return null   // 必ず要るもの：無ければ全体を null
+latitude = map[FIELD_PLACE_LAT] as? Double                   // 無くてもよいもの：null のまま入れる
+```
+
+| 部分 | 読み方 |
+|---|---|
+| `as? Map<*, *> ?: return null` | 「表として読めなければ、この係の答えは null（場所なし）」。`?:` の右に `return` を置ける（§4-㊵） |
+| `map[名札]` | 表から 1 つ引く（§4-(156)） |
+| `as? Double` | 小数として読めればそれ、読めなければ `null`（§4-(141)） |
+
+**必ず要る項目には `?: return null`、無くてもよい項目には付けない。** `toScheduleItem()` で必須の項目に `?: throw` を付けたのと同じ考え方だが、
+場所は「予定そのもの」ではないので、壊れていても予定ごと捨てず、**場所だけ無かったことにする**（`throw` ではなく `return null`）。
+
 ## §5 判定（条件分岐）
 
 ### ㉑ `if (条件) { }` — 条件が成り立つときだけ実行
@@ -4906,6 +5018,39 @@ prefs.edit { putString("theme_color", "SORA") }   // 書く：{ } の中でま�
 - Firestore と違い**通信しない**ので、読むのが一瞬で終わる。アプリを開いた瞬間から選んだ色で描ける
 - enum は `color.name`（`"SORA"`）で文字にして保存し、読むときは `ThemeColor.entries.firstOrNull { it.name == 文字 }` で戻す（§4-(111) の「境界で文字に変換する」と同じ考え方）。知らない文字なら `?: ThemeColor.SAKURA`
 - 大きなデータや、ほかの端末と共有したいものは Firestore（今回は「その端末だけ」を選んだのでこちら）
+
+### (187) ほかのアプリに「これを見せて」と頼む `Intent(Intent.ACTION_VIEW, URL.toUri())` ／ `Toast` ／ テスト `@Test`（2026-12-30、Step 81-C で追記）
+
+**① 見せてほしい住所を渡す依頼書**
+
+```kotlin
+val intent = Intent(Intent.ACTION_VIEW, place.googleMapsUrl().toUri())
+startActivity(intent)
+```
+
+| 部分 | 読み方 |
+|---|---|
+| `Intent(…)` | 依頼書（§8-(139)）。通知のときは「`MainActivity` を開いて」と**開く画面**を書いたが、今回は**見せてほしい住所**を書く |
+| `Intent.ACTION_VIEW` | 依頼の種類 ＝「見せて」。`Intent` の中の定数なので大文字（§1-⑧） |
+| `place.googleMapsUrl()` | 〔箱〕`place` に〔係〕`googleMapsUrl()` を頼む → URL の**文字**が返る |
+| `.toUri()` | 文字を Android の**住所の形（`Uri`、ユーアールアイ）**に変える〔係〕。`androidx.core.net.toUri` を `import` する |
+| `startActivity(intent)` | 依頼書を Android に出す。Android が「この URL を開けるアプリ」（Google マップ・ブラウザ）を探して開く |
+
+`.` が 2 つ続く `a.b().c()` は、**左から順に**「a の b の答えの c」と読む。`googleMapsUrl()` の答え（文字）に `toUri()` を頼んでいる。
+
+開けるアプリが 1 つも無いと `startActivity` が `ActivityNotFoundException`（「開けるアクティビティが見つかりません」）を投げるので、`try` / `catch`（§6-㉔）で受ける。
+
+**② `fun Context.openInGoogleMaps(…)` — `Context` の拡張関数（§1-㊱）**
+
+`Context`（コンテキスト）は「今動いているアプリの窓口」。`startActivity` や `Toast` は窓口に頼む仕事なので、窓口の拡張関数にしておくと、中で `startActivity(…)` と左を省いて書ける（§4-㊲）。
+画面（`@Composable`）では `val context = LocalContext.current` で受け取り、`context.openInGoogleMaps(place)` と呼ぶ。
+
+**③ `Toast.makeText(窓口, "文", Toast.LENGTH_SHORT).show()`** — 画面の下に数秒だけ出る小さな一言（トースト）。`.show()` を忘れると作っただけで出ない。
+
+**④ テスト `@Test`** — `app/src/test/` に置いた `@Test` の付いた関数は、`./gradlew test` で**パソコンの上だけで**動く（エミュレータ不要）。
+`assertEquals(期待する答え, 実際の答え)` が食い違うと、テストが失敗して両方を並べて見せてくれる。
+画面に出ない「文字を作るだけの係」（`googleMapsUrl()`）は、テストで確かめるのがいちばん早い。
+💡 テストの関数名は `点がある場所は緯度と経度で開く` のように日本語でもよい（Kotlin は日本語の名前を使える）。失敗したとき、どの確認が落ちたかが名前で分かる。
 
 ## 追記のしかた（Claude 向け）
 

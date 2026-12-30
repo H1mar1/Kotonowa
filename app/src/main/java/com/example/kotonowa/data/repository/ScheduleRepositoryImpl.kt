@@ -1,5 +1,6 @@
 package com.example.kotonowa.data.repository
 
+import com.example.kotonowa.domain.model.Place
 import com.example.kotonowa.domain.model.ScheduleItem
 import com.example.kotonowa.domain.model.ScheduleNotFoundException
 import com.example.kotonowa.domain.repository.ScheduleRepository
@@ -27,6 +28,11 @@ private const val FIELD_UPDATED_BY = "updatedBy"
 // Step 55：写しの印の名札（ルール・関数と同じ綴り）
 private const val FIELD_LINKED_FROM = "linkedFrom"
 private const val FIELD_LINKED_CALENDAR_ID = "linkedCalendarId"
+// Step 81：予定の場所（項目の中の表）と、その中の 3 つの名札
+private const val FIELD_PLACE = "place"
+private const val FIELD_PLACE_NAME = "name"
+private const val FIELD_PLACE_LAT = "latitude"
+private const val FIELD_PLACE_LNG = "longitude"
 
 /**
  * `ScheduleRepository` の約束を Cloud Firestore で実際に果たすクラス。
@@ -232,6 +238,10 @@ private fun ScheduleItem.toMap(): Map<String, Any?> {
             // TODO(65-A-2) 印を保存する。名札は "mark"、値は mark（選んでいなければ null のまま保存される）
             //   お手本：すぐ上の "allDay" to allDay
             "mark" to mark,
+            // Step 81：場所は「項目の中の表」{ name, latitude, longitude } で保存する（§4-(151) の②）
+            // TODO(81-B-3) 名札は FIELD_PLACE、値は「場所があれば、それを表にしたもの」（無ければ null のまま保存される）
+            //   誰の：この予定の〔箱〕place が ／ 何をする：下の〔係〕toPlaceMap() で表になる。place は無いこともあるので「あれば、その〜」（§4-㊻）
+            FIELD_PLACE to place?.toPlaceMap(),
             "sortAt" to Date.from(startAt)
         )
 
@@ -287,6 +297,9 @@ private fun DocumentSnapshot.toScheduleItem(): ScheduleItem {
             // TODO(65-A-3) 印を読む。名札は "mark"。Step 65 より前の予定には無いので、無ければ null のまま（throw しない）
             //   お手本：上の val description = getString("description")（無くてもよい項目の読み方）
             mark = getString("mark"),
+            // TODO(81-B-5) 場所を読む。誰の：この書類（DocumentSnapshot）の ／ 何をする：下の〔係〕toPlace() を呼ぶ
+            //   お手本：この関数の外の Firestore の 1 件を読む書き方 snapshot.toScheduleItem()。ここは「本人」の中なので左の snapshot. は要らない（§4-㊲）
+            place = toPlace(),
             linkedFrom = linkedFrom,
             linkedCalendarId = linkedCalendarId,
 
@@ -310,4 +323,30 @@ private fun DocumentSnapshot.toScheduleItem(): ScheduleItem {
 
         else -> throw IllegalStateException("typeが不正です")
     }
+}
+
+/**
+ * Step 81：場所（Place）を、書類の中に入れる表にする（Claude が書いた）。
+ * Firestore では place: { name: "渋谷駅", latitude: 35.658, longitude: 139.701 } になる。点が無ければ latitude / longitude は null のまま。
+ */
+private fun Place.toPlaceMap(): Map<String, Any?> = mapOf(
+    FIELD_PLACE_NAME to name,
+    FIELD_PLACE_LAT to latitude,
+    FIELD_PLACE_LNG to longitude,
+)
+
+/**
+ * Step 81：書類の中の表 place を、場所（Place）に組み立て直す。toPlaceMap の裏返し。
+ * 場所の無い予定（Step 81 より前の予定も）や、表の形が壊れているときは null（throw しない。mark と同じ「無くてもよい項目」）。
+ */
+private fun DocumentSnapshot.toPlace(): Place? {
+    val map = get(FIELD_PLACE) as? Map<*, *> ?: return null      // 表でなければ「場所なし」（§4-(151) の③）
+    val name = map[FIELD_PLACE_NAME] as? String ?: return null   // 名前の無い場所は壊れているので「場所なし」
+    return Place(
+        name = name,
+        // TODO(81-B-4) 緯度・経度を読む。すぐ上の name の読み方と同じ形で、違うのは 2 か所
+        //   名札は FIELD_PLACE_LAT / FIELD_PLACE_LNG、〔型〕は小数の Double。無くてもよいので「?: return null」は付けない
+        latitude = map[FIELD_PLACE_LAT] as? Double,
+        longitude = map[FIELD_PLACE_LNG] as? Double,
+    )
 }

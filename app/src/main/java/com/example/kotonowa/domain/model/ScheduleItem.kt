@@ -54,6 +54,11 @@ sealed class ScheduleItem {
         //   お手本：すぐ下の linkedFrom の 1 行。ただし override は付けない（親の ScheduleItem には無い、Event だけの項目。上の allDay と同じ）
         val mark: String? =null,
 
+        // Step 81：予定の場所。null ＝ 場所を入れていない
+        // TODO(81-B-2) 場所の項目。名前は place、中身は「Place、または無し」、既定値は null
+        //   お手本：すぐ上の mark の 1 行（〔型〕が String? から Place? に変わるだけ）
+        val place: Place? = null,
+
         // Step 55：写しの印（Claude が書いた。下の Task のお手本）。既定値 null ＝ ふつうの予定。
         //   既定値があるので、今までの Event(…) の呼び出し（作成画面・Preview など）は書き換えなくてよい
         override val linkedFrom: String? = null,

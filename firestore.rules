@@ -92,7 +92,7 @@ service cloud.firestore {
       let a = request.resource.data.attachment;
       let item = get(/databases/$(database)/documents/events/$(a.itemId)).data;
       return a is map
-        && a.keys().hasOnly(['itemId', 'calendarId', 'title', 'isTask', 'at', 'allDay'])
+        && a.keys().hasOnly(['itemId', 'calendarId', 'title', 'isTask', 'at', 'allDay', 'place'])
         && a.keys().hasAll(['itemId', 'calendarId', 'title', 'isTask', 'at', 'allDay'])
         && a.itemId is string
         && a.calendarId is string
@@ -101,7 +101,21 @@ service cloud.firestore {
         && a.at is timestamp
         && a.allDay is bool
         && item.calendarId == a.calendarId
-        && item.title == a.title;
+        && item.title == a.title
+        && (!('place' in a) || isValidAttachmentPlace(a.place, item));
+    }
+
+    // 貼った予定の場所の写し（Step 81。無くてもよい）。
+    // 形：name・latitude・longitude だけの表で、name は文字。中身：本物の予定の場所と 3 つとも同じ（題名と同じく、偽の場所を貼らせない）。
+    // 点の無い場所もあるので、latitude / longitude は「無い・null」なら null として比べる（get(名札, 既定値)。Step 46-F）
+    function isValidAttachmentPlace(p, item) {
+      return p is map
+        && p.keys().hasOnly(['name', 'latitude', 'longitude'])
+        && p.name is string
+        && item.get('place', null) != null
+        && p.name == item.place.name
+        && p.get('latitude', null) == item.place.get('latitude', null)
+        && p.get('longitude', null) == item.place.get('longitude', null);
     }
 
     // この予定は「自分のマイカレンダーの予定」か（Step 53。マイカレンダーの id ＝ 自分の uid）。
