@@ -20,7 +20,6 @@ sealed class ScheduleItem {
     abstract val title: String
     abstract val description: String?
     abstract val createdBy: String
-    abstract val reminderMinutesBefore: Int?
     abstract val updatedAt: Instant
 
     /**
@@ -50,7 +49,6 @@ sealed class ScheduleItem {
         override val title: String,
         override val description: String?,
         override val createdBy: String,
-        override val reminderMinutesBefore: Int?,
         override val updatedAt: Instant,
 
         val startAt: Instant,
@@ -88,7 +86,6 @@ sealed class ScheduleItem {
         override val title: String,
         override val description: String?,
         override val createdBy: String,
-        override val reminderMinutesBefore: Int?,
         override val updatedAt: Instant,
 
         val dueAt: Instant,
@@ -113,21 +110,22 @@ fun linkedCopyId(originalId: String, destCalendarId: String): String = "${origin
 
 /**
  * Step 56：リマインダーを鳴らしたい時刻。予定は開始、タスクは期限から「○分前」を引く。
- * リマインダーなし（reminderMinutesBefore が null）なら null。
+ * Step 83：「何分前か」は予定ではなく人ごと（reminders/{uid}）に持つようになったので、引数で受け取る。
+ *   リマインダーなし（minutesBefore が null）なら null。
  * 予約する係（ReminderSchedulerImpl）と、鳴る直前に確かめる係（ReminderWorker）の両方が使う。
  */
-fun ScheduleItem.reminderAt(): Instant? {
-    // TODO(56-B-3) 「何分前か」〔箱〕reminderMinutesBefore を取り出す。null（通知なし）なら、答え null で終わる
-    //   お手本（ReminderSchedulerImpl に前あった行）：val minutesBefore = item.reminderMinutesBefore ?: return cancel(item.id)
-    //   ここは ScheduleItem 自身の中なので item. は要らない（grammar §4-㊲）
-    val minutesBefore = reminderMinutesBefore ?: return null
+fun ScheduleItem.reminderAt(minutesBefore: Int?): Instant? {
+    // TODO(83-C-1) 引数〔箱〕minutesBefore が null（通知なし）なら、答え null で終わる
+    //   お手本（前ここにあった行）：val minutesBefore = reminderMinutesBefore ?: return null
+    //   今は引数で届くので「取り出す」は要らない。形は：if (〔箱〕 == null) return null
+    if (minutesBefore == null) return null
     val baseAt = when (this) {
         is ScheduleItem.Event -> startAt
         is ScheduleItem.Task -> dueAt
     }
     // TODO(56-B-4) 基準の時刻〔箱〕baseAt から minutesBefore 分を引いた時刻を答えにする
     //   お手本（ReminderSchedulerImpl に前あった行）：val notifyAt = baseAt.minus(minutesBefore.toLong(), ChronoUnit.MINUTES)
-    return baseAt.minus(minutesBefore.toLong(), ChronoUnit.MINUTES)
+    return baseAt.minus(minutesBefore.toLong(), ChronoUnit.MINUTES)   // 上で null を弾いたので、ここでは Int（スマートキャスト。§4-(65)）
 }
 
 /**
@@ -138,9 +136,9 @@ fun ScheduleItem.reminderAt(): Instant? {
  *
  * @param destCalendarId 入れ先のカレンダー
  * @param myUid 入れた人（写しの createdBy）
- * @param reminderMinutesBefore 写しのリマインダー（入れるときに選ぶ。元からは写さない）
+ * 写しのリマインダーは予定に持たない（Step 83。入れた人の分として reminders/{uid} に置く）
  */
-fun ScheduleItem.toLinkedCopy(destCalendarId: String, myUid: String, reminderMinutesBefore: Int?): ScheduleItem {
+fun ScheduleItem.toLinkedCopy(destCalendarId: String, myUid: String): ScheduleItem {
     // TODO(55-A-4) 元の id：自分が写しなら印の linkedFrom、そうでなければ自分の id（「〜が無ければ」は ?:。§1 の ?: ）
     //   お手本は 33-C の calendarId = calendar?.id ?: uid（左が null なら右）
     val originalId = linkedFrom ?: id
@@ -154,7 +152,6 @@ fun ScheduleItem.toLinkedCopy(destCalendarId: String, myUid: String, reminderMin
             id = linkedCopyId(originalId, destCalendarId),
             calendarId = destCalendarId,
             createdBy = myUid,
-            reminderMinutesBefore = reminderMinutesBefore,
             updatedAt = now,
             linkedFrom = originalId,
             linkedCalendarId = originalCalendarId,
@@ -164,7 +161,6 @@ fun ScheduleItem.toLinkedCopy(destCalendarId: String, myUid: String, reminderMin
             id = linkedCopyId(originalId, destCalendarId),
             calendarId = destCalendarId,
             createdBy = myUid,
-            reminderMinutesBefore = reminderMinutesBefore,
             updatedAt = now,
             linkedFrom = originalId,
             linkedCalendarId = originalCalendarId,
@@ -176,14 +172,13 @@ fun ScheduleItem.toLinkedCopy(destCalendarId: String, myUid: String, reminderMin
  * 写しで入力した中身を、元の予定に当てはめたものを作る（Step 55-E。「元の予定も書き換えますか？」→ はい）。
  *
  * 中身（題名・メモ・日時・終日・期限・完了）は this（写しの入力）から、
- * 「どの予定か」（id・置き場所・作った人・元のリマインダー）は original から取る。元なので印は無し（null）。
+ * 「どの予定か」（id・置き場所・作った人）は original から取る。元なので印は無し（null）。
  */
 fun ScheduleItem.toOriginalOf(original: ScheduleItem): ScheduleItem = when (this) {
     is ScheduleItem.Event -> copy(
         id = original.id,
         calendarId = original.calendarId,
         createdBy = original.createdBy,
-        reminderMinutesBefore = original.reminderMinutesBefore,
         linkedFrom = null,
         linkedCalendarId = null,
     )
@@ -192,7 +187,6 @@ fun ScheduleItem.toOriginalOf(original: ScheduleItem): ScheduleItem = when (this
         id = original.id,
         calendarId = original.calendarId,
         createdBy = original.createdBy,
-        reminderMinutesBefore = original.reminderMinutesBefore,
         linkedFrom = null,
         linkedCalendarId = null,
     )

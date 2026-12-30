@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.calendar.edit
 
+import com.example.kotonowa.domain.repository.ReminderSettingRepository
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -49,6 +50,9 @@ class ScheduleEditViewModel @Inject constructor(
     private val selectedCalendarRepository: SelectedCalendarRepository, // 選択中のカレンダーの掲示板（Step 33-A）
     private val calendarRepository: CalendarRepository, // 入れられるカレンダーを集める（Step 55-D。Claude が足した）
     private val placeSearchRepository: PlaceSearchRepository, // 場所の文字と地図上の点を行き来する窓口（Step 81-D-2。Claude が足した）
+    // TODO(83-D-1) Step 83：自分のリマインダー設定の窓口〔型〕ReminderSettingRepository を受け取る（箱の名前は reminderSettingRepository）
+    //   お手本：すぐ上の行（private val 〔箱〕: 〔型〕,）。private val を忘れると、下の係から使えない（53-F で踏んだところ）
+    private val reminderSettingRepository: ReminderSettingRepository,
 ) : ViewModel() {
 
 
@@ -141,6 +145,21 @@ class ScheduleEditViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Step 83：この予定の「自分のリマインダー」を読んで、入力欄に入れる（編集モードのとき load から呼ぶ）。
+     * リマインダーは予定の中ではなく、予定の下の自分の付箋（reminders/{uid}）にある。
+     */
+    private fun loadMyReminder(itemId: String) {
+        viewModelScope.launch {
+            // TODO(83-D-2) 誰の：リマインダー設定の窓口〔箱〕reminderSettingRepository の ／ 何をする：〔係〕getMyReminder(itemId) で読み、封筒を開ける
+            //   お手本：83-C-3（ReminderWorker）の val minutesBefore = … の右側と同じ
+            val minutes = reminderSettingRepository.getMyReminder(itemId).getOrNull()
+            // TODO(83-D-3) 入力欄の箱 reminderMinutesBefore を minutes に差し替える
+            //   お手本：onReminderChange の _uiState.update { it.copy(reminderMinutesBefore = value, …) }（copy の中は「項目名 = 値」）
+            _uiState.update { it.copy(reminderMinutesBefore = minutes) }
+        }
+    }
+
     private fun load(itemId: String) {
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
@@ -150,6 +169,9 @@ class ScheduleEditViewModel @Inject constructor(
                     val zone = ZoneId.systemDefault()
                     // Step 55-D：ふつうの予定（写しではない）の編集なら、入れ先の候補と、もう入っているかを読む（Claude が書いた）
                     if (item.linkedFrom == null) loadLinkTargets(item.id, item.calendarId)
+                    // Step 83：自分のリマインダーを入力欄に入れる（写しでも、ふつうの予定でも）
+                    // TODO(83-D-4) すぐ上で作った〔係〕loadMyReminder を、この予定の id で呼ぶ。お手本：1 行上の loadLinkTargets(item.id, …)
+                    loadMyReminder(item.id)
                     // Step 82：スイッチを出すのは「共有カレンダー（置き場所が自分の uid でない）・作ったのが自分・写しではない」とき（Claude）
                     val canBePrivate =
                         item.calendarId != uid && item.createdBy == uid && item.linkedFrom == null
@@ -161,12 +183,10 @@ class ScheduleEditViewModel @Inject constructor(
                                 itemType = ScheduleItemType.EVENT,
                                 title = item.title,
                                 description = item.description ?: "",
-                                // TODO(55-E-1) もともとの不具合の直し：保存されていたリマインダーを入力欄に戻す（戻さないと、保存したときに「なし」で上書きされる）
-                                //   下の Task の枝に Claude が書いた 1 行と同じ
-                                reminderMinutesBefore = item.reminderMinutesBefore,
+                                // Step 83：リマインダーは予定ではなく自分の設定から読む（83-D の loadMyReminder）
                                 isEditingCopy = item.linkedFrom != null,   // Step 55-E（Claude が書いた）
                                 // TODO(65-B-3) 保存されていた印を入力欄に戻す（戻さないと、編集して保存したとき印が消える。55-E-1 と同じ不具合になる）
-                                //   お手本：2 行上の reminderMinutesBefore = item.reminderMinutesBefore
+                                //   お手本：description = item.description ?: "" などの行
                                 mark = item.mark,
                                 // TODO(81-D-1-c) 保存されていた場所の文字を入力欄に戻す。場所が無い予定もあるので「無ければ空の文字」
                                 //   誰の：この予定（item）の場所（place）の名前（name）を。place は無いこともあるので「あれば、その」（§4-㊻）
@@ -193,7 +213,7 @@ class ScheduleEditViewModel @Inject constructor(
                                 title = item.title,
                                 description = item.description ?: "",
                                 // Step 55-E：もともとの不具合の直し（Claude が書いた。55-E-1 のお手本）
-                                reminderMinutesBefore = item.reminderMinutesBefore,
+                                // Step 83：リマインダーは予定ではなく自分の設定から読む（83-D の loadMyReminder）
                                 isEditingCopy = item.linkedFrom != null,
                                 isPrivate = item.isPrivate,     // Step 82（Claude。82-C-2 のタスク版）
                                 canBePrivate = canBePrivate,
@@ -487,7 +507,6 @@ class ScheduleEditViewModel @Inject constructor(
                     createdBy = original?.createdBy ?: myUid,
                     title = state.title,
                     description = state.description.ifBlank { null },
-                    reminderMinutesBefore = state.reminderMinutesBefore,
                     updatedAt = now,
                     startAt = startAt,
                     endAt = endAt,
@@ -512,7 +531,6 @@ class ScheduleEditViewModel @Inject constructor(
                     description = state.description.ifBlank { null },
                     // TODO(33-D-2) 新規なら「誰が作ったか」＝ 自分
                     createdBy = original?.createdBy ?: myUid,
-                    reminderMinutesBefore = state.reminderMinutesBefore,
                     updatedAt = now,
                     dueAt = state.dueDate.toInstant(state.dueTime),
                     // TODO(55-E-2) もともとの不具合の直し：完了の状態を引き継ぐ。編集前の予定（original）がタスクならその isCompleted、
@@ -543,7 +561,11 @@ class ScheduleEditViewModel @Inject constructor(
                     // 保存できてから予約する。失敗したのに予約すると、実体の無い通知が鳴る。
                     // 編集時は ExistingWorkPolicy.REPLACE で古い予約が置き換わり、
                     // 「通知なし」に変えた場合は schedule() の中で取り消される（grammar §8-(106)）。
-                    reminderScheduler.schedule(item)
+                    // Step 83：入力欄の分数を「自分の付箋」として貼る（「なし」なら剥がす）。予定を保存できてから（付箋のルールは「予定がある」ことを確かめる）
+                    // TODO(83-D-5) 誰の：〔箱〕reminderSettingRepository の ／ 何をする：〔係〕setMyReminder で、この予定（item）の id と入力欄の分数（state.reminderMinutesBefore）を渡す
+                    //   ここは suspend の中（launch の中）なので、そのまま呼べる。答えの封筒は使わない（失敗しても予定の保存は済んでいる）
+                    reminderSettingRepository.setMyReminder(item.id, state.reminderMinutesBefore)
+                    reminderScheduler.schedule(item, state.reminderMinutesBefore)   // Step 83：何分前は入力欄から
                     // Step 55-D：元を保存できてから、写しを作る・外す（元が無いと、写しの作成はルールに断られる）
                     // Step 82：非公開の予定はほかのカレンダーへ入れない（要件定義書。Claude）
                     if (!item.isPrivate) syncLinks(item, myUid, state)
@@ -604,7 +626,9 @@ class ScheduleEditViewModel @Inject constructor(
 
             result
                 .onSuccess {
-                    reminderScheduler.schedule(copy)   // 写しのリマインダー（入力どおり）を予約し直す
+                    // Step 83：写しのリマインダーも自分の付箋に貼る（83-D-5 と同じ。Claude）
+                    reminderSettingRepository.setMyReminder(copy.id, _uiState.value.reminderMinutesBefore)
+                    reminderScheduler.schedule(copy, _uiState.value.reminderMinutesBefore)   // 写しのリマインダー（入力どおり）を予約し直す
                     pendingCopy = null
                     _uiState.update { it.copy(isSaving = false, isSaved = true) }
                 }
@@ -635,7 +659,7 @@ class ScheduleEditViewModel @Inject constructor(
             val checked = target.calendarId in state.checkedLinkIds
             // TODO(55-D-3) 写しを作る条件：チェックが付いている（checked）「かつ」まだ入っていない（target.alreadyLinked ではない）
             if (checked && !target.alreadyLinked) {
-                scheduleRepository.addItem(item.toLinkedCopy(target.calendarId, myUid, null))
+                scheduleRepository.addItem(item.toLinkedCopy(target.calendarId, myUid))
             }
             // TODO(55-D-4) 写しを外す条件：チェックが付いていない「かつ」もう入っている（55-D-3 の逆）
             if (!checked && target.alreadyLinked) {

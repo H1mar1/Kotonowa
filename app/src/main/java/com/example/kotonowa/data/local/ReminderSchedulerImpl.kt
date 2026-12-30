@@ -32,12 +32,13 @@ class ReminderSchedulerImpl @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : ReminderScheduler {
 
-    override fun schedule(item: ScheduleItem) {
+    override fun schedule(item: ScheduleItem, minutesBefore: Int?) {
 
         // 通知を出したい時刻。通知なし（null）なら、予約せずに古い予約を消して終わり
         // TODO(56-B-5) 誰の：予定〔箱〕item の ／ 何をする：〔係〕reminderAt() で通知時刻を出す。null なら予約を取り消して終わる
         //   （前はここに 10 行あった「何分前か → 基準の時刻 → 引き算」を、ScheduleItem.kt の reminderAt() に引っ越した）
-        val notifyAt = item.reminderAt() ?: return cancel(item.id)
+        // TODO(83-C-2) reminderAt に「何分前か」を渡す（83-C-1 で引数を足した）。渡すのは引数〔箱〕minutesBefore
+        val notifyAt = item.reminderAt(minutesBefore) ?: return cancel(item.id)
 
         // ★5 setInitialDelay は「時刻」ではなく「あとどれくらい」なので、今との差を出す
         //     （grammar §8-(106) の⚠️）
