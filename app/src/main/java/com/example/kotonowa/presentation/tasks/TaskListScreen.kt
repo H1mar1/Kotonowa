@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,6 +60,7 @@ import java.time.Instant
 @Composable
 fun TaskListScreen(
     onItemClick: (String) -> Unit,
+    onQuickEdit: (String) -> Unit,   // Step 84：行の長押しで、すばやく編集の小窓
     modifier: Modifier = Modifier,
     bottomBar: @Composable () -> Unit = {},
     viewModel: TaskListViewModel = hiltViewModel(),
@@ -70,6 +72,7 @@ fun TaskListScreen(
         onFilterChange = viewModel::onFilterChange,
         onToggleCompleted = viewModel::toggleCompleted,
         onItemClick = onItemClick,
+        onQuickEdit = onQuickEdit,
         bottomBar = bottomBar,
         modifier = modifier,
     )
@@ -82,6 +85,7 @@ private fun TaskListContent(
     onFilterChange: (TaskFilter) -> Unit,
     onToggleCompleted: (ScheduleItem.Task) -> Unit,
     onItemClick: (String) -> Unit,
+    onQuickEdit: (String) -> Unit,   // Step 84
     modifier: Modifier = Modifier,
     bottomBar: @Composable () -> Unit = {},
 ) {
@@ -174,12 +178,12 @@ private fun TaskListContent(
                                     )
                                 }
                                 items(section.rows, key = { row -> row.task.id }) { row ->
-                                    TaskRow(row, isOverdue = section.kind == TaskSection.OVERDUE, onToggleCompleted, onItemClick)
+                                    TaskRow(row, isOverdue = section.kind == TaskSection.OVERDUE, onToggleCompleted, onItemClick, onQuickEdit)
                                 }
                             }
                         } else {
                             items(completedRows, key = { row -> row.task.id }) { row ->
-                                TaskRow(row, isOverdue = false, onToggleCompleted, onItemClick)
+                                TaskRow(row, isOverdue = false, onToggleCompleted, onItemClick, onQuickEdit)
                             }
                         }
                     }
@@ -240,13 +244,20 @@ private fun TaskRow(
     isOverdue: Boolean,
     onToggleCompleted: (ScheduleItem.Task) -> Unit,
     onItemClick: (String) -> Unit,
+    onQuickEdit: (String) -> Unit,   // Step 84
 ) {
     val task = row.task
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onItemClick(task.id) }
+                // Step 84：押す＝詳細、長押し＝すばやく編集（ホームの行と同じ。grammar §3-(149)）
+                .combinedClickable(
+                    onClick = { onItemClick(task.id) },
+                    // TODO(84-B-1) 書き換えてよい（row.canEdit）かつ 写しではない（task.linkedFrom が無し）なら onQuickEdit、
+                    //   そうでなければ onItemClick（どちらも task.id を添える）。お手本：ホームの openQuickEdit の中の 1 行
+                    onLongClick = { if (row.canEdit && task.linkedFrom == null) onQuickEdit(task.id) else onItemClick(task.id) },
+                )
                 .padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -381,6 +392,7 @@ private fun TaskListIncompletePreview() {
             onFilterChange = {},
             onToggleCompleted = {},
             onItemClick = {},
+            onQuickEdit = {},
         )
     }
 }
@@ -394,6 +406,7 @@ private fun TaskListCompletedPreview() {
             onFilterChange = {},
             onToggleCompleted = {},
             onItemClick = {},
+            onQuickEdit = {},
         )
     }
 }

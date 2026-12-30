@@ -2044,6 +2044,25 @@ GoogleMap(
 
 💡 地図の表示には 81-A の API キーが要る。キーが違うと、地図の所が**灰色の四角**になり、Logcat に `Authorization failure` と出る。
 
+
+### (192) 前の画面の上に重ねて出す行き先 `dialog(route) { }` ／ 関数の中に置く小さな関数 `fun`（2026-12-31、Step 84-A で追記）
+
+**`dialog(…)` は `composable(…)` の仲間。** どちらも NavHost に「この住所に来たら、これを描く」と登録する書き方だが、
+
+| | `composable(住所) { }` | `dialog(住所) { }` |
+|---|---|---|
+| 前の画面 | 隠れる（入れ替わる） | **後ろに見えたまま**（上に重なる） |
+| たとえ | 紙をめくって次のページへ | 机の紙の上に付箋を 1 枚貼る |
+| 「戻る」 | 前のページに戻る | 付箋をはがす（`popBackStack()`） |
+
+住所の欄（`navArgument`）や、頭脳（`hiltViewModel()`）が欄を `SavedStateHandle` で受け取る仕組みは `composable` とまったく同じ（§3-(124)）。
+だから Step 84 の小窓は、住所の欄の名前（`itemId` / `date`）を作成・編集画面とそろえるだけで、**同じ頭脳 `ScheduleEditViewModel` をそのまま使える**。
+`dialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)` は §3-(190) と同じく「画面いっぱいに広げる」設定（後半は「時計やナビの帯の下まで広げる」）。
+
+**関数の中に `fun` を書ける。** `CalendarScreen` の中の `fun rowCanEdit(item: ScheduleItem): Boolean { … }` のように、関数の中に小さな関数を置くと、
+その画面の中でだけ使える係になる（外からは見えない）。周りの箱（`uiState` など）をそのまま読めるので、引数に渡し直さなくてよい。
+Step 84 では「行を書き換えてよいか」を、行のチェック（Step 38）と長押しの 2 か所で使うため、`when` を 1 か所にまとめた（2 か所に写すと、片方だけ直し忘れる）。
+
 ## §4 その他
 
 ### ⑮ `?:` — エルビス演算子

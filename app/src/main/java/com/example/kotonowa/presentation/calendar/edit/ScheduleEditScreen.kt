@@ -578,7 +578,7 @@ private fun EditSection(content: @Composable ColumnScope.() -> Unit) {
  * 押されたことを伝えるだけで、ダイアログを出すのは呼ぶ側の仕事。
  */
 @Composable
-private fun DateTimeField(
+internal fun DateTimeField(
     label: String,
     date: LocalDate,
     time: LocalTime,
@@ -618,7 +618,7 @@ private fun DateTimeField(
  * @param onDismiss ダイアログを閉じたいときに鳴らす呼び鈴
  */
 @Composable
-private fun DateSelectDialog(
+internal fun DateSelectDialog(
     initialDate: LocalDate,
     onConfirm: (LocalDate) -> Unit,
     onDismiss: () -> Unit,
@@ -674,7 +674,7 @@ private fun DateSelectDialog(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TimeSelectDialog(
+internal fun TimeSelectDialog(
     initialTime: LocalTime,
     onConfirm: (LocalTime) -> Unit,
     onDismiss: () -> Unit,
