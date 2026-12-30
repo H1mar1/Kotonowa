@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.calendar.detail
 
+import androidx.compose.material.icons.outlined.Lock
 import androidx.core.graphics.toColorInt
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -233,9 +234,13 @@ private fun ScheduleDetailContent(
                     if (uiState.canEdit && (item.linkedFrom == null || uiState.isOriginalCreator)) {
                         ActionButton(Icons.Outlined.Edit, "編集", enabled) { onEditClick(item.id) }
                     }
-                    // ［追加］［貼る］：読める人なら誰にでも（Step 55-C・53-G）
-                    ActionButton(Icons.Outlined.CalendarMonth, "追加", enabled, onClick = onCopyClick)
-                    ActionButton(Icons.Outlined.ChatBubbleOutline, "貼る", enabled, onClick = onPasteClick)
+                    // ［追加］［貼る］：読める人なら誰にでも（Step 55-C・53-G）。ただし非公開の予定は出さない（Step 82。貼ったり写したりすると、ほかの人に中身が見えるため）
+                    // TODO(82-D-2) 出す条件：この予定（item）が非公開ではない。誰の：〔箱〕item の ／ 何か：isPrivate が「いいえ」（先頭に !）
+                    //   お手本：82-C-6 の !uiState.isPrivate（ここは状態ではなく予定そのものの isPrivate）
+                    if (!item.isPrivate) {
+                        ActionButton(Icons.Outlined.CalendarMonth, "追加", enabled, onClick = onCopyClick)
+                        ActionButton(Icons.Outlined.ChatBubbleOutline, "貼る", enabled, onClick = onPasteClick)
+                    }
                     // ［削除］：書き換えてよい人だけ。写しなら「外す」（Step 55-C）
                     if (uiState.canEdit) {
                         ActionButton(
@@ -349,6 +354,13 @@ private fun DetailBody(
         val description = item.description
         if (description != null) {
             DetailRow(icon = Icons.Outlined.Description, text = description)
+        }
+
+        // --- 非公開なら、そのことを出す（Step 82） ---
+        // TODO(82-D-1) 出す条件：この予定（item）が非公開か。誰の：〔箱〕item の ／ 何か：isPrivate
+        //   お手本：すぐ下の if (item.linkedFrom != null)。isPrivate はもう「はい／いいえ」なので != は要らない
+        if (item.isPrivate) {
+            DetailRow(icon = Icons.Outlined.Lock, text = "非公開（自分だけに見えます）")   // 行は Claude
         }
 
         // --- 写しなら、つながっていることを出す（Step 55-C） ---

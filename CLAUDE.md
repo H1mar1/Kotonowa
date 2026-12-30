@@ -1189,6 +1189,36 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 - **63-D（12-18）。** カレンダー：上のバーが時計のすぐ下へ・下のタブが細く・日曜赤／土曜青・「12月16日(水)」の見出しと上寄せの薄い案内。暗いテーマも土日が読める。詳細・作成・設定・トーク画面も帯に重ならない。`FATAL` / `PERMISSION_DENIED` 0 件
 - 💡 次の候補：① `Scaffold` の無い画面（詳細・作成など）の背景が、さくらの白ではなく灰色がかった白（窓の既定の背景）② 一覧の行・詳細・作成の曜日が端末の言語で `(Wed)` になる（既存の型紙に `Locale.JAPAN` が無い）③ 予定の印の ❤️
 
+### Step 82：予定ごとの非公開（ブランチ `feature/private-events`、2026-12-31〜）
+
+**設計は `docs/requirements.md` の「予定ごとの非公開」（2026-12-31 にユーザーが選択）。** 見られるのは作った本人だけ／ほかの人にはまったく出さない／予定とタスクの両方／トークに貼る・ほかのカレンダーへ入れるはできなくする。
+`events` に `isPrivate`。共有カレンダーの一覧は「公開」と「自分が作った」の 2 本で読んで束ねる（ルールは、読めない書類が混ざるかもしれない一覧を丸ごと断るため）。
+
+| | 内容 | 状態 |
+|---|---|---|
+| 82-A | `ScheduleItem.isPrivate` ＋ 保存・読み込み | ✅ 12-31 |
+| 82-B | 一覧を 2 本で読む（`observeItems` / `observeTasks`）＋複合インデックス＋今ある予定に `isPrivate: false` を書き足す（Claude） | ✅ 12-31（索引 2 つを公開・READY、30 件に書き足し済み。B-2 の直しは Claude） |
+| 82-C | 作成・編集画面：非公開のスイッチ（共有カレンダー・作った本人のときだけ。出す条件 `canBePrivate`・行の形・タスクの枝・非公開なら写しを作らないは Claude） | ✅ 12-31（C-4 の直しは Claude） |
+| 82-D | 詳細画面・行の 🔒、［貼る］［追加］を出さない、📎 の一覧から外す（🔒 の行・アイコンの形は Claude） | ✅ 12-31（D-5 の直しは Claude） |
+| 82-E | ルール・関数（Claude）＋公開 | ✅ 12-31 公開済み（test でマイカレンダー・school・タスク一覧が読めることを確認） |
+| 82-F | 実機確認（2 アカウント） | ✅ 12-31（Claude が adb で操作、ユーザーがログインを担当） |
+
+⚠️ **公開の順番。** 書き足し → 2 本で読むアプリ → ルール。ルールを先に出すと、1 本で読む今のアプリの共有カレンダーの一覧がすべて断られる
+- 82-B（Claude の分）：索引は `firestore.indexes.json`（今ある `calendarId`+`sortAt` も入れた）で `firebase deploy --only firestore:indexes`。作り始めから READY まで約 3 分。
+  書き足しは管理者の REST API で `updateMask=isPrivate` だけ（題名・日時は触らない）。`isPrivate` はまだ関数の「中身が変わったか」に入っていないので、通知・書き写しは走らない
+- 82-A で踏んだところ：`getBoolean("FIELD_IS_PRIVATE")`（〔箱〕の名前を `" "` で包んで、16 文字の名札そのものにした。**ビルドが通り**、いつも `null` → `false` で非公開が読み込むたび公開に戻る）。保存の行（`FIELD_IS_PRIVATE to isPrivate`）と書き方を見比べる
+- 82-B で踏んだところ：`base.whereEqualTo("FIELD_IS_PRIVATE", false)`（82-A-4 と同じく〔箱〕の名前を `" "` で包んだ。**ビルドが通り**、1 本目がいつも 0 件で他人の予定が全部消える）。大文字と `_` だけの名前は〔箱〕なので包まない
+- 82-B（12-31、adb）：test で school の 11/24「5rererere」と 10/22「ee」が 1 回ずつ（2 本の両方に入るが 1 つにまとまる）、マイカレンダー・タスク一覧も今までどおり。`FAILED_PRECONDITION` / `PERMISSION_DENIED` / `FATAL` 0 件。他人の予定が 1 本目で届くかは、school の予定が 2 件とも test 作なので 82-F で `+tester` から見る
+- 82-C：Claude が答えを入れて adb で先に確認：school の作成画面に「🔒 自分だけに表示」→ ON で「ほかのカレンダーにも入れる」が消える → 保存で Firestore に `isPrivate: true`（PrivTest。school・12/31）→ 編集で開くとスイッチが ON、マイカレンダーの作成画面には出ない。PrivTest は 82-F 用に残してある
+- 82-C で踏んだところ：`isPrivate = state.isPrivate` の行末の `,` 抜け（間のコメント行は区切りにならず、次の `linkedFrom = …` まで 1 つの続きとして読まれ `Unresolved reference 'linkedFrom'` ／ `Expecting an element`）。C-1〜3・5・6 は一発で正解
+- 82-C（12-31、adb）：school に「PrivTest2」を非公開で作成 → Firestore に `isPrivate: true` → 編集で開くとスイッチ ON、マイカレンダーの作成画面にはスイッチなし。`FATAL` / `PERMISSION_DENIED` 0 件。PrivTest・PrivTest2（どちらも school・12/31・非公開・test 作）は 82-F 用に残してある
+- 82-D：Claude が答えを入れて adb で先に確認：school の 12/31 の一覧で PrivTest・PrivTest2 の題名の右に 🔒 → 詳細に「非公開（自分だけに見えます）」・［追加］［貼る］が無い（［編集］［削除］はある）→ school のトークの 📎 の一覧に PrivTest が出ない（PlaceTest は出る）→ PlaceTest の詳細には［追加］［貼る］がある。タスク一覧の 🔒 は非公開のタスクが無く未確認
+- 82-D で踏んだところ：`.filter { item -> item is ScheduleItem.Task && item.isCompleted }`（お手本の行を `{ }` の中まで写して `Not` を消した。すぐ上で取り除いた終わったタスクだけを残すので、**ビルドが通り** 📎 の一覧が必ず空になる → `.filterNot { item -> item.isPrivate }`）。D-1〜4 は一発で正解
+- 82-D（12-31、adb）：直したあと、一覧の 🔒・詳細の「非公開」と［追加］［貼る］なし・📎 の一覧に PlaceTest が出て PrivTest は出ない、を確認。`FATAL` / `PERMISSION_DENIED` 0 件
+- **82-F（12-31、adb）。** 公開後、test（作った本人）でマイカレンダー・school（非公開の PrivTest・PrivTest2 と公開の 5rererere）・タスク一覧が読める → ログアウト →
+  ユーザーが `+tester` でログイン → school の 12/31 は「この日の予定はありません」・升目に印なし、11/24 の 5rererere（test 作の公開）は出る（1 本目「公開」で他人の予定が届く）。
+  `PERMISSION_DENIED` / `FAILED_PRECONDITION` / `FATAL` 0 件。**これで Step 82 は完了。** PrivTest・PrivTest2（school・非公開・test 作）は残っている（削除の操作が許可されなかった）。エミュレータは `+tester` でログイン中
+
 ### Step 81：予定の場所と地図（ブランチ `feature/event-place`、2026-12-22〜）
 
 **設計は `docs/requirements.md` の「予定の場所と地図」（2026-12-22 にユーザーが選択）。** 場所は予定だけ。文字で入れる（🔍 で `Geocoder`）／地図でピンを置く（`Geocoder` で住所を逆引き）の両方。

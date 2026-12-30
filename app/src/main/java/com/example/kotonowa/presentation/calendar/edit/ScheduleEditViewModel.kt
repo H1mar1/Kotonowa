@@ -91,6 +91,8 @@ class ScheduleEditViewModel @Inject constructor(
                     )
                 }
             }
+            // Step 82：作成するときは、掲示板に共有カレンダーが貼ってあれば非公開にできる（白紙＝マイカレンダーなら出さない。Claude）
+            _uiState.update { it.copy(canBePrivate = selectedCalendarRepository.selected.value != null) }
             // Step 55-D：作成するとき。置き場所は掲示板のカレンダー（無ければマイカレンダー）。まだ保存していないので、どれも「入っていない」
             val myUid = uid
             if (myUid != null) loadLinkTargets(
@@ -148,6 +150,9 @@ class ScheduleEditViewModel @Inject constructor(
                     val zone = ZoneId.systemDefault()
                     // Step 55-D：ふつうの予定（写しではない）の編集なら、入れ先の候補と、もう入っているかを読む（Claude が書いた）
                     if (item.linkedFrom == null) loadLinkTargets(item.id, item.calendarId)
+                    // Step 82：スイッチを出すのは「共有カレンダー（置き場所が自分の uid でない）・作ったのが自分・写しではない」とき（Claude）
+                    val canBePrivate =
+                        item.calendarId != uid && item.createdBy == uid && item.linkedFrom == null
 
                     _uiState.update {
                         when (item) {
@@ -170,6 +175,10 @@ class ScheduleEditViewModel @Inject constructor(
                                 // 点も戻す（Claude）。戻さないと、編集して保存したときに点が消えて地図が出なくなる
                                 placeLatitude = item.place?.latitude,
                                 placeLongitude = item.place?.longitude,
+                                // TODO(82-C-2) 保存されていた「非公開か」をスイッチに戻す（戻さないと、編集して保存したとき公開に戻ってしまう。55-E-1 と同じ不具合）
+                                //   お手本：上の mark = item.mark
+                                isPrivate = item.isPrivate,
+                                canBePrivate = canBePrivate,   // Step 82（Claude）
 
                                 allDay = item.allDay,
                                 startDate = item.startAt.atZone(zone).toLocalDate(),
@@ -186,6 +195,8 @@ class ScheduleEditViewModel @Inject constructor(
                                 // Step 55-E：もともとの不具合の直し（Claude が書いた。55-E-1 のお手本）
                                 reminderMinutesBefore = item.reminderMinutesBefore,
                                 isEditingCopy = item.linkedFrom != null,
+                                isPrivate = item.isPrivate,     // Step 82（Claude。82-C-2 のタスク版）
+                                canBePrivate = canBePrivate,
 
                                 dueDate = item.dueAt.atZone(zone).toLocalDate(),
                                 dueTime = item.dueAt.atZone(zone).toLocalTime(),
@@ -226,6 +237,13 @@ class ScheduleEditViewModel @Inject constructor(
         _uiState.update { it.copy(allDay = value) }
     }
 
+    /** Step 82：非公開のスイッチが切り替えられた */
+    fun onPrivateChange(value: Boolean) {
+        // TODO(82-C-3) 状態の isPrivate を、届いた value に入れ替える
+        //   お手本：すぐ上の onAllDayChange の 1 行
+        _uiState.update { it.copy(isPrivate = value) }
+    }
+
     /**
      * Step 81：場所の文字が打たれた。
      * 文字を変えたら、前の点（🔍 や地図で決めた緯度・経度）は**消す**。
@@ -235,7 +253,14 @@ class ScheduleEditViewModel @Inject constructor(
         // TODO(81-D-1-b) 状態の箱を 3 つまとめて書き換える。placeName は打たれた value、点の 2 つ（placeLatitude / placeLongitude）は null
         //   お手本：すぐ上の onDescriptionChange の中身。copy の ( ) の中に「項目名 = 値」を , で 3 つ並べる（§7-㉗）
         // Step 81-D-2：前に探した結果の一言（placeSearchMessage）も消す（Claude が足した。文字が変わったら古い結果は当てはまらない）
-        _uiState.update { it.copy(placeName = value, placeLatitude = null, placeLongitude = null, placeSearchMessage = null) }
+        _uiState.update {
+            it.copy(
+                placeName = value,
+                placeLatitude = null,
+                placeLongitude = null,
+                placeSearchMessage = null
+            )
+        }
     }
 
     /**
@@ -260,16 +285,28 @@ class ScheduleEditViewModel @Inject constructor(
                         when {
                             // 探している間に文字が打ち直されたら、古い答えは捨てる（今の欄の文字の点ではないため。Claude）
                             it.placeName.trim() != name -> it.copy(isSearchingPlace = false)
-                            place == null -> it.copy(isSearchingPlace = false, placeSearchMessage = "地図で見つかりませんでした。文字だけで保存できます")
+                            place == null -> it.copy(
+                                isSearchingPlace = false,
+                                placeSearchMessage = "地図で見つかりませんでした。文字だけで保存できます"
+                            )
                             // TODO(81-D-2-d) 見つかった。点の 2 つの箱に、見つかった場所カード（place）の緯度・経度を入れ、「探しています」を下ろす
                             //   誰の：〔箱〕place の latitude / longitude ／ 下ろす：isSearchingPlace は「いいえ」
                             //   お手本：すぐ上の行の it.copy(…)。「項目名 = 値」を , で 3 つ並べる（§7-㉗）
-                            else -> it.copy(placeLatitude = place.latitude, placeLongitude = place.longitude, isSearchingPlace = false)
+                            else -> it.copy(
+                                placeLatitude = place.latitude,
+                                placeLongitude = place.longitude,
+                                isSearchingPlace = false
+                            )
                         }
                     }
                 }
                 .onFailure {
-                    _uiState.update { it.copy(isSearchingPlace = false, placeSearchMessage = "場所を探せませんでした。通信を確かめてください") }
+                    _uiState.update {
+                        it.copy(
+                            isSearchingPlace = false,
+                            placeSearchMessage = "場所を探せませんでした。通信を確かめてください"
+                        )
+                    }
                 }
         }
     }
@@ -279,7 +316,13 @@ class ScheduleEditViewModel @Inject constructor(
         // TODO(81-D-3-b) 状態の箱を 3 つまとめて書き換える
         //   isPlacePickerOpen は「はい」、pickerLatitude には今決まっている点の緯度（it.placeLatitude）、pickerLongitude には経度（it.placeLongitude）
         //   お手本：onPlaceNameChange の中身（copy の ( ) に「項目名 = 値」を , で並べる。§7-㉗）。今回は値の側に it. が付く
-        _uiState.update { it.copy(isPlacePickerOpen = true, pickerLatitude = it.placeLatitude, pickerLongitude = it.placeLongitude) }
+        _uiState.update {
+            it.copy(
+                isPlacePickerOpen = true,
+                pickerLatitude = it.placeLatitude,
+                pickerLongitude = it.placeLongitude
+            )
+        }
     }
 
     /** Step 81-D-3：地図が押された。ピンをそこへ動かすだけ（まだ決めない） */
@@ -302,12 +345,18 @@ class ScheduleEditViewModel @Inject constructor(
         val state = _uiState.value
         val latitude = state.pickerLatitude ?: return     // ピンが無いのに押された（ボタンは押せないはず）なら何もしない
         val longitude = state.pickerLongitude ?: return
-        _uiState.update { it.copy(isPlacePickerOpen = false, isSearchingPlace = true, placeSearchMessage = null) }
+        _uiState.update {
+            it.copy(
+                isPlacePickerOpen = false,
+                isSearchingPlace = true,
+                placeSearchMessage = null
+            )
+        }
         viewModelScope.launch {
             // TODO(81-D-3-d) 住所の文字を逆に引く。誰の：場所を探す窓口〔箱〕placeSearchRepository の ／ 何をする：〔係〕findName( , ) に緯度・経度を渡す
             //   答えは Result<String?>（封筒）。ここでは失敗しても止めず、文字が引けなかった扱い（null）にしたいので、最後に .getOrNull()（Step 59-B と同じ）
             //   お手本：searchPlace() の placeSearchRepository.findPoint(name)
-            val name: String? = placeSearchRepository.findName(latitude,longitude).getOrNull()
+            val name: String? = placeSearchRepository.findName(latitude, longitude).getOrNull()
             _uiState.update {
                 it.copy(
                     // 住所が引けなければ、今の欄の文字を残す。欄も空なら「地図で選んだ場所」（Claude）
@@ -448,6 +497,8 @@ class ScheduleEditViewModel @Inject constructor(
                     // TODO(81-D-1-d) 入力欄の場所を予定に入れる。誰の：状態（state）に ／ 何をする：〔係〕toPlace() で場所カードにしてもらう
                     //   toPlace() は ScheduleEditUiState.kt のいちばん下に Claude が書いた（文字が空なら null を返す）
                     place = state.toPlace(),
+                    // TODO(82-C-4) スイッチの値を予定に入れる。お手本：上の allDay = state.allDay
+                    isPrivate = state.isPrivate,
                     // Step 55-E：写しを編集しているなら印を引き継ぐ（作り直すと既定値 null になり、黙ってつながりが切れる。Claude が書いた）
                     linkedFrom = original?.linkedFrom,
                     linkedCalendarId = original?.linkedCalendarId,
@@ -468,6 +519,7 @@ class ScheduleEditViewModel @Inject constructor(
                     //   そうでなければ（新規・予定からタスクへ切り替え）false
                     //   「タスクとして見られるなら」は as?（§4-(156)。53-B の this[…] as? Timestamp と同じ）。続けて ?.isCompleted ?: false
                     isCompleted = (original as? ScheduleItem.Task)?.isCompleted ?: false,
+                    isPrivate = state.isPrivate,   // Step 82（Claude。82-C-4 のタスク版）
                     // TODO(55-E-3) 写しを編集しているなら印を引き継ぐ。すぐ上の Event の枝に Claude が書いた 2 行と同じ
                     linkedFrom = original?.linkedFrom,
                     linkedCalendarId = original?.linkedCalendarId,
@@ -493,7 +545,8 @@ class ScheduleEditViewModel @Inject constructor(
                     // 「通知なし」に変えた場合は schedule() の中で取り消される（grammar §8-(106)）。
                     reminderScheduler.schedule(item)
                     // Step 55-D：元を保存できてから、写しを作る・外す（元が無いと、写しの作成はルールに断られる）
-                    syncLinks(item, myUid, state)
+                    // Step 82：非公開の予定はほかのカレンダーへ入れない（要件定義書。Claude）
+                    if (!item.isPrivate) syncLinks(item, myUid, state)
                     _uiState.update {
                         it.copy(isSaving = false, isSaved = true)
                     }

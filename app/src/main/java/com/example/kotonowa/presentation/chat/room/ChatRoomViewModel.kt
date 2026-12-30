@@ -300,6 +300,9 @@ class ChatRoomViewModel @Inject constructor(
                         .getOrDefault(emptyList())
                     items
                         .filterNot { item -> item is ScheduleItem.Task && item.isCompleted }   // 終わったタスクは貼らない
+                        // TODO(82-D-5) Step 82：非公開の予定も貼らない（並びから外す）。すぐ上の 1 行と同じ filterNot（§4-(95) の filter の逆）
+                        //   { } の中：その予定（item）が非公開か
+                        .filterNot { item -> item.isPrivate }
                         .map { item -> AttachCandidate(item.toChatAttachment(), calendarName) }
                 }
                     // TODO(53-F-5) 近い順（at の小さい順）に並べる。これが candidates に入る

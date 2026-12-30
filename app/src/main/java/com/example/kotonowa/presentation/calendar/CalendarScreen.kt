@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.calendar
 
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.filled.Check
@@ -394,14 +395,27 @@ internal fun ScheduleItemRow(
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    item.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    textDecoration = if (isDone) TextDecoration.LineThrough else null,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                // Step 82：題名の右に、非公開なら小さな 🔒（Claude が Row に組み替えた）
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        item.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        textDecoration = if (isDone) TextDecoration.LineThrough else null,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),   // 長い題名でも 🔒 が押し出されないように
+                    )
+                    // TODO(82-D-3) 出す条件：この行の予定（item）が非公開か（82-D-1 と同じ）
+                    if (item.isPrivate) {
+                        Icon(
+                            Icons.Outlined.Lock,
+                            contentDescription = "非公開",
+                            modifier = Modifier.padding(start = 4.dp).size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         Icons.Outlined.Schedule,

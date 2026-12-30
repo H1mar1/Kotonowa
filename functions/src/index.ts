@@ -251,6 +251,9 @@ export const notifyScheduleChange = onDocumentWritten("events/{eventId}", async 
   // 消された場合は送らない
   if (!after?.exists) return;
 
+  // Step 82：非公開の予定は、作った本人しか見られないので誰にも送らない
+  if (after.get("isPrivate") === true) return;
+
   const calendarId: string = after.get("calendarId");
   const writerUid: string | undefined = after.get("updatedBy");
   const title: string = after.get("title");
@@ -276,7 +279,8 @@ export const notifyScheduleChange = onDocumentWritten("events/{eventId}", async 
   // 何をしたかの一言を決める
   const kind = isTask ? "タスク" : "予定";
   let action: string;
-  if (!before?.exists) {
+  if (!before?.exists || before.get("isPrivate") === true) {
+    // Step 82：非公開から公開に戻した予定は、ほかのメンバーにとっては「新しく現れた」ので追加と同じ言い方にする
     action = "追加しました";
   } else if (isTask && before.get("isCompleted") !== after.get("isCompleted")) {
     // タスクの完了チェック（Step 21）だけ、言い方を変える
@@ -477,6 +481,7 @@ const LINKED_CONTENT_FIELDS = [
   "type", "title", "description", "startAt", "endAt", "allDay", "dueAt", "isCompleted", "sortAt", "updatedAt", "updatedBy",
   "mark", // Step 65：升目の印。元の印を変えたら写しにも書き写す（印だけ変えても「編集しました」の通知が届く）
   "place", // Step 81：予定の場所（{ name, latitude, longitude } の表）。元の場所を変えたら写しにも書き写す
+  "isPrivate", // Step 82：元を非公開にしたら、写しも非公開にする（入れ先のメンバーから見えなくするため）
 ];
 
 /** 2 つの値が同じか。時刻（Timestamp）は === では比べられないので isEqual を使う */

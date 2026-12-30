@@ -102,6 +102,7 @@ service cloud.firestore {
         && a.allDay is bool
         && item.calendarId == a.calendarId
         && item.title == a.title
+        && item.get('isPrivate', false) == false                              // Step 82：非公開の予定は貼れない
         && (!('place' in a) || isValidAttachmentPlace(a.place, item));
     }
 
@@ -190,7 +191,25 @@ service cloud.firestore {
             && get(eventPath(from)).data.get('linkedFrom', null) == null      // 元は写しではない（写しの写しを作らない）
             && d.linkedCalendarId == get(eventPath(from)).data.calendarId     // 元のカレンダーの印が本物
             && d.calendarId != d.linkedCalendarId                             // 元と同じカレンダーには入れない
-            && isMember(d.linkedCalendarId));                                 // 元を読める人だけ（閲覧者でもよい）
+            && isMember(d.linkedCalendarId)                                   // 元を読める人だけ（閲覧者でもよい）
+            && !isPrivateEvent(get(eventPath(from)).data)                     // Step 82：非公開の予定はほかのカレンダーへ入れられない
+            && !isPrivateEvent(d));                                           // Step 82：写しそのものも公開で作る
+      }
+
+      // ---- Step 82：予定ごとの非公開 ----
+      // isPrivate が true の予定は、作った本人（createdBy）だけが読める。Step 82 より前の書類（isPrivate が無い）は公開として扱う
+      function isPrivateEvent(data) {
+        return data.get('isPrivate', false) == true;
+      }
+
+      // この予定の中身を見てよいか：公開か、作ったのが自分か、マイカレンダー（id ＝ 自分の uid）の予定か。
+      // 一覧の読み取りでは、Firestore はこの式が「検索の絞り込みだけで必ずはい」になるかを確かめる。
+      //   公開の一覧（isPrivate == false）は 1 つ目、自分が作った一覧（createdBy == 自分）は 2 つ目、マイカレンダー（calendarId == 自分）は 3 つ目で通る。
+      //   「このカレンダーの予定を全部」は、他人の非公開が混ざるかもしれないので一覧ごと断られる（アプリは 2 本に分けて読む。Step 82-B）
+      function canSeeEvent(data) {
+        return !isPrivateEvent(data)
+          || data.createdBy == request.auth.uid
+          || data.calendarId == request.auth.uid;
       }
 
       // 写しを直してよいのは、元を作った人だけ（要件定義書「つながった予定」）
@@ -212,18 +231,21 @@ service cloud.firestore {
       // 見るのはメンバー全員（閲覧者も）
       // Step 55-C：まだ無い書類（resource == null）を 1 件読むのは許す。「この写しはもう入っているか」を写しの id で確かめるため。
       //   無い書類を読んでも中身は何も分からない（「無い」と分かるだけ）。一覧の読み取りでは resource が null になることは無い
+      // Step 82：メンバーでも、他人の非公開の予定は読めない（canSeeEvent）
       allow read: if request.auth != null
-        && (resource == null || isMember(resource.data.calendarId));
+        && (resource == null || (isMember(resource.data.calendarId) && canSeeEvent(resource.data)));
 
-      // 書き換えはオーナーと編集者だけ（閲覧者は読むだけ。Step 37）
+      // 書き換えはオーナーと編集者だけ（閲覧者は読むだけ。Step 37）。Step 82：他人の非公開の予定は消せない
       allow delete: if request.auth != null
-        && canEdit(resource.data.calendarId);
+        && canEdit(resource.data.calendarId)
+        && canSeeEvent(resource.data);
 
       // updatedBy（最後に書いた人。Step 44）は必ず自分。通知の「誰が」を詐称させない
       allow create: if request.auth != null
         && canEdit(request.resource.data.calendarId)
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.get('isPrivate', false) is bool              // Step 82：はい／いいえ（作った人は上で自分と決まっている）
         && isValidLinkOnCreate();
 
       allow update: if request.auth != null
@@ -231,6 +253,10 @@ service cloud.firestore {
         && request.resource.data.calendarId == resource.data.calendarId
         && request.resource.data.createdBy == resource.data.createdBy
         && request.resource.data.updatedBy == request.auth.uid
+        && canSeeEvent(resource.data)                                          // Step 82：他人の非公開の予定は直せない
+        && request.resource.data.get('isPrivate', false) is bool
+        && (!isPrivateEvent(request.resource.data)                             // Step 82：非公開にする・非公開のまま直すのは、作った本人だけ
+          || resource.data.createdBy == request.auth.uid)
         && isValidLinkOnUpdate();
       // delete は今までどおり（写しを消す＝そのカレンダーから外す。元を消すと写しは関数が消す）
     }

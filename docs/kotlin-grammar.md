@@ -3874,6 +3874,30 @@ latitude = map[FIELD_PLACE_LAT] as? Double                   // 無くてもよ�
 **必ず要る項目には `?: return null`、無くてもよい項目には付けない。** `toScheduleItem()` で必須の項目に `?: throw` を付けたのと同じ考え方だが、
 場所は「予定そのもの」ではないので、壊れていても予定ごと捨てず、**場所だけ無かったことにする**（`throw` ではなく `return null`）。
 
+### (191) 検索の「土台」に絞り込みを足す `base.whereEqualTo(…)` ／ 同じものを 1 つにまとめる `distinctBy { }`（2026-12-31、Step 82-B で追記）
+
+**① 土台に足すと、新しい検索ができる（土台は変わらない）**
+
+```kotlin
+val base = firestore.collection("events").whereEqualTo("calendarId", calendarId)
+val publicItems = base.whereEqualTo("isPrivate", false)   // base ＋ 絞り込み 1 つ
+val mineItems   = base.whereEqualTo("createdBy", myUid)   // base ＋ 別の絞り込み 1 つ
+```
+
+- Firestore の検索（`Query`）は、`.whereEqualTo(…)` を付けるたびに**新しい検索を作って返す**。元の `base` は書き換わらない
+- だから同じ土台から、絞り込みの違う 2 本を作れる。コピー機で原本をコピーして、コピーにだけ書き足すイメージ
+- `.whereEqualTo(名札, 値)` は何個でも重ねられる。ぜんぶ「かつ」（両方に当てはまるものだけ）
+
+**② `distinctBy { }`（ディスティンクト・バイ）— 同じものが 2 回出てきたら 1 つにする**
+
+```kotlin
+(public + mine).distinctBy { item -> item.id }
+```
+
+- 読み方：「並びを先頭から見ていき、`{ }` の答え（ここでは id）が**前に出てきたものと同じなら捨てる**」
+- 自分が作った公開の予定は、「公開」の並びにも「自分が作った」の並びにも入る。つなげると 2 回出るので、id で 1 つにまとめる
+- `distinct()`（`{ }` なし）は中身が丸ごと同じものだけをまとめる。`distinctBy` は「何で同じとみなすか」を `{ }` で決められる
+
 ## §5 判定（条件分岐）
 
 ### ㉑ `if (条件) { }` — 条件が成り立つときだけ実行
