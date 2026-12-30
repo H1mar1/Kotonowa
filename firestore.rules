@@ -259,6 +259,26 @@ service cloud.firestore {
           || resource.data.createdBy == request.auth.uid)
         && isValidLinkOnUpdate();
       // delete は今までどおり（写しを消す＝そのカレンダーから外す。元を消すと写しは関数が消す）
+
+      // ---- Step 83：メンバーごとのリマインダー ----
+      // events/{eventId}/reminders/{uid}：その人が「何分前に鳴らしたいか」。1 人 1 枚、読み書きできるのは本人の分だけ
+      match /reminders/{uid} {
+        // 自分の付箋は読める・剥がせる（予定がもう消えていても片付けられるよう、予定は見ない）
+        allow read, delete: if request.auth != null
+          && request.auth.uid == uid;
+
+        // 貼る・貼り替える：本人の分だけ・中身は uid と minutesBefore だけ・その予定を読める人だけ
+        allow create, update: if request.auth != null
+          && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['uid', 'minutesBefore'])
+          && request.resource.data.uid == uid
+          && request.resource.data.minutesBefore is int
+          && request.resource.data.minutesBefore > 0
+          && request.resource.data.minutesBefore <= 10080                 // 長くても 1 週間前まで
+          && exists(eventPath(eventId))
+          && isMember(get(eventPath(eventId)).data.calendarId)            // 閲覧者でもよい（読める人なら付けられる）
+          && canSeeEvent(get(eventPath(eventId)).data);                   // 他人の非公開の予定には付けられない（Step 82）
+      }
     }
 
     // ---- calendars（Step 31 / 32 / 34 / 36） ----

@@ -360,7 +360,6 @@ private fun previewTask(id: String, title: String, due: String, completed: Boole
     title = title,
     description = null,
     createdBy = "u",
-    reminderMinutesBefore = null,
     updatedAt = Instant.parse("2026-11-20T00:00:00Z"),
     dueAt = Instant.parse(due),
     isCompleted = completed,

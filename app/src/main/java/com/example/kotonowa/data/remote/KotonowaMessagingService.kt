@@ -1,5 +1,6 @@
 package com.example.kotonowa.data.remote
 
+import com.example.kotonowa.domain.repository.ReminderSettingRepository
 import com.example.kotonowa.R
 import android.Manifest
 import android.app.PendingIntent
@@ -77,6 +78,10 @@ class KotonowaMessagingService : FirebaseMessagingService() {
     //   お手本：すぐ上の 2 行（@Inject と lateinit var 〔箱〕: 〔型〕）
     @Inject
     lateinit var  scheduleRepository: ScheduleRepository
+
+    // Step 83：自分のリマインダー設定（Claude）
+    @Inject
+    lateinit var reminderSettingRepository: ReminderSettingRepository
 
     // TODO(56-D-2) 同じ形で、予約係〔型〕ReminderScheduler（箱の名前は reminderScheduler）
     @Inject
@@ -211,9 +216,8 @@ class KotonowaMessagingService : FirebaseMessagingService() {
      * @param deleted 予定が消されたなら true（読み直さずに取り消す）
      */
     private suspend fun refreshReminder(itemId: String, deleted: Boolean) {
-        // TODO(56-D-5) この端末に予約が無ければ（〔係〕isScheduled が「いいえ」なら）何もせず終わる
-        //   誰の：予約係〔箱〕reminderScheduler の ／ 何をする：isScheduled(itemId)。「ない」は ! （56-B-8 と同じ）
-        if (!reminderScheduler.isScheduled(itemId)) return
+        // Step 83：「この端末に予約があるときだけ」の確かめはやめた（Claude）。設定は人ごとに Firestore にあるので、
+        //   同じ人のどの端末でも読み直せば正しく予約できる（別の端末で付けたリマインダーも、この合図で届く）
 
         if (deleted) {
             // TODO(56-D-6) 誰の：予約係〔箱〕reminderScheduler の ／ 何をする：〔係〕cancel で itemId の予約を取り消す
@@ -224,7 +228,9 @@ class KotonowaMessagingService : FirebaseMessagingService() {
         // 予定を読み直して付け直す。schedule はリマインダーなし・時刻が過ぎた場合は取り消してくれる（Step 26）
         scheduleRepository.getItem(itemId)
             // TODO(56-D-7) 読めたら：誰の：〔箱〕reminderScheduler の ／ 何をする：〔係〕schedule で item を予約し直す
-            .onSuccess { item -> reminderScheduler.schedule(item) }
+            // Step 83：何分前かは自分の設定から読む（読めなければ null ＝ 予約を取り消す）
+            // TODO(83-C-4) schedule の 2 つ目に、自分の何分前を渡す。83-C-3 と同じ式（誰の：reminderSettingRepository の ／ getMyReminder(itemId) → getOrNull()）
+            .onSuccess { item -> reminderScheduler.schedule(item, reminderSettingRepository.getMyReminder(itemId).getOrNull()) }
             // TODO(56-D-8) 読めなかった理由が「消された」（〔型〕ScheduleNotFoundException）なら、予約を取り消す
             //   形：if (〔箱〕e is 〔型〕) 〔取り消す 1 行。56-D-6 と同じ〕。電波が無いだけなら何もしない（56-C が鳴る直前に確かめる）
             .onFailure { e -> if (e is ScheduleNotFoundException) reminderScheduler.cancel(itemId) }

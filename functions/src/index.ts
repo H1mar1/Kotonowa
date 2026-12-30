@@ -565,17 +565,35 @@ export const syncLinkedCopies = onDocumentWritten("events/{eventId}", async (eve
   await batch.commit();
 });
 
-/** Step 56：リマインダーの時刻に関わる項目。どれかが変わったら、予約を付け直す必要がある */
-const REMINDER_TIME_FIELDS = ["type", "startAt", "dueAt", "reminderMinutesBefore"];
+/**
+ * Step 56：リマインダーの時刻に関わる項目。どれかが変わったら、予約を付け直す必要がある。
+ * Step 83：「何分前か」は予定ではなく人ごとの reminders/{uid} に引っ越したので、ここからは外した（その変更は onReminderWritten が扱う）
+ */
+const REMINDER_TIME_FIELDS = ["type", "startAt", "dueAt"];
+
+/** Step 83：予定の下の「人ごとのリマインダー」の棚（Android の ReminderSettingRepositoryImpl と同じ綴り） */
+const SUBCOLLECTION_REMINDERS = "reminders";
 
 /**
- * Step 56：リマインダーの付いた予定・タスクの日時が変わったり消えたりしたら、予約していそうな人の端末へ見えない合図を送る。
+ * リマインダーを付け直す見えない合図を、1 人の全端末へ送る（Step 56 の refreshReminders から切り出した。Step 83）。
+ * 受けた端末は、予定と「自分の何分前」を読み直して予約し直す（読めなければ・消えていれば取り消す）。
+ */
+async function sendReminderRefresh(uid: string, eventId: string, deleted: boolean): Promise<void> {
+  const userSnap = await getFirestore().collection("users").doc(uid).get();
+  await deliver(uid, userSnap, {
+    [KEY_PUSH_REMINDER_ITEM_ID]: eventId,
+    [KEY_PUSH_REMINDER_DELETED]: deleted ? "true" : "false",
+  });
+}
+
+/**
+ * Step 56 → Step 83：予定・タスクの日時が変わったり消えたりしたら、その予定にリマインダーを付けている人全員の端末へ合図を送る。
  *
- * リマインダーは、保存した人の端末の中（WorkManager）に予約されている（Step 26）。
- * 関数が写しを書き換えたり消したりしても、端末はそれを知らないので、古い時刻のまま鳴っていた。
- * 合図を受けた端末は、自分にその予定の予約があるときだけ、予定を読み直して付け直す（無ければ何もしない）。
- *
- * 送り先は「作った人」と「直前に書いた人」。予約は作成・編集画面で保存した人の端末にあるため。
+ * リマインダーは、各自の端末の中（WorkManager）に予約されている（Step 26）。
+ * 予定が書き換わっても端末はそれを知らないので、古い時刻のまま鳴ってしまう。
+ * Step 83 からは「誰がリマインダーを付けているか」が reminders の棚で分かるので、送り先はその全員
+ * （Step 56 では分からず、作った人と直前に書いた人へ送っていた）。
+ * 予定が消えたときは、合図のあとで reminders の棚も片付ける（親の書類を消しても、下の棚は自動では消えないため）。
  * 通知設定（mutedCalendarIds）には従わない（画面に出る通知ではないので）。
  */
 export const refreshReminders = onDocumentWritten("events/{eventId}", async (event) => {
@@ -583,26 +601,38 @@ export const refreshReminders = onDocumentWritten("events/{eventId}", async (eve
   const before = event.data?.before;
   const after = event.data?.after;
 
-  // 前にリマインダーが付いていなければ、どの端末にも予約は無い
-  if (!before?.exists || before.get("reminderMinutesBefore") == null) return;
+  // 新しく作られた予定には、まだ誰もリマインダーを付けていない（付箋は予定ができたあとで貼られる）
+  if (!before?.exists) return;
 
   const deleted = !after?.exists;
   // 消えていない、かつ時刻に関わる項目が何も変わっていなければ、付け直す必要はない
   if (!deleted && REMINDER_TIME_FIELDS.every((field) => sameValue(before.get(field), after.get(field)))) return;
 
-  // 送り先（同じ人が 2 回入らないよう Set で重複を消す）
-  const uids = new Set<string>([before.get("createdBy"), before.get("updatedBy")].filter((uid) => !!uid));
+  const reminders = await getFirestore().collection("events").doc(eventId).collection(SUBCOLLECTION_REMINDERS).get();
+  if (reminders.empty) return;
 
-  await Promise.all(
-    [...uids].map(async (uid) => {
-      const userSnap = await getFirestore().collection("users").doc(uid).get();
-      await deliver(uid, userSnap, {
-        [KEY_PUSH_REMINDER_ITEM_ID]: eventId,
-        [KEY_PUSH_REMINDER_DELETED]: deleted ? "true" : "false",
-      });
-    }),
-  );
-  logger.info("リマインダーの付け直しを端末へ知らせた", { eventId, deleted, count: uids.size });
+  await Promise.all(reminders.docs.map((doc) => sendReminderRefresh(doc.id, eventId, deleted)));
+
+  if (deleted) {
+    const batch = getFirestore().batch();
+    reminders.docs.forEach((doc) => batch.delete(doc.ref));
+    await batch.commit();
+  }
+  logger.info("リマインダーの付け直しを端末へ知らせた", { eventId, deleted, count: reminders.size });
+});
+
+/**
+ * Step 83：だれかが自分のリマインダーを貼る・貼り替える・剥がしたら、その人の**全端末**へ合図を送る。
+ * 付箋を書き換えた端末は自分で予約し直しているが、同じ人がほかの端末（タブレットなど）でもログインしていれば、
+ * そちらはこの合図で予約し直す（予約が端末ごとにしか無いため）。
+ * 予定が消えて関数が付箋を片付けたとき（上の refreshReminders）は、もう合図を送ってあるので送らない。
+ */
+export const onReminderWritten = onDocumentWritten("events/{eventId}/reminders/{uid}", async (event) => {
+  const { eventId, uid } = event.params;
+  const eventSnap = await getFirestore().collection("events").doc(eventId).get();
+  if (!eventSnap.exists) return;
+  await sendReminderRefresh(uid, eventId, false);
+  logger.info("リマインダーの変更をその人の端末へ知らせた", { eventId });
 });
 
 /** Step 58：名刺の中で、名簿の行と DM の部屋へ書き写すプロフィールの項目（Android の ProfileRepositoryImpl と同じ綴り） */

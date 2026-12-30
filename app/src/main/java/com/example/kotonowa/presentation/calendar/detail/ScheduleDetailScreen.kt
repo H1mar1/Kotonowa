@@ -1,5 +1,7 @@
 package com.example.kotonowa.presentation.calendar.detail
 
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.outlined.Lock
 import androidx.core.graphics.toColorInt
 import androidx.compose.ui.text.style.TextDecoration
@@ -108,6 +110,7 @@ fun ScheduleDetailScreen(
         onDismissCopy = viewModel::closeCopyDialog,
         onDismissPaste = viewModel::closePasteDialog,
         onToggleCompleted = viewModel::toggleCompleted,   // Step 72（Claude）
+        onMyReminderChange = viewModel::onMyReminderChange,   // Step 83（Claude）
         // 貼る先が選ばれたら、小窓を閉じてから、そのトークとこの予定の id を添えて呼び鈴を鳴らす（閉じずに行くと、戻ったとき開いたまま。33-H と同じ）
         onPasteTargetClick = { roomId ->
             viewModel.closePasteDialog()
@@ -137,6 +140,7 @@ private fun ScheduleDetailContent(
     onCopyTargetClick: (String) -> Unit,
     onDismissCopy: () -> Unit,
     onToggleCompleted: () -> Unit = {},   // Step 72：タスクの完了チェック（Claude）
+    onMyReminderChange: (Int?) -> Unit = {},   // Step 83：通知の行で選んだ分数を頭脳へ（Claude）
     modifier: Modifier = Modifier,
 ) {
     val item = uiState.item
@@ -213,6 +217,8 @@ private fun ScheduleDetailContent(
 
             else -> {
                 DetailBody(
+                    myReminder = uiState.myReminder,
+                    onMyReminderChange = onMyReminderChange,
                     item = item,
                     calendarName = uiState.calendarName,
                     calendarColor = uiState.calendarColor,
@@ -267,6 +273,8 @@ private fun DetailBody(
     canToggleCompleted: Boolean,
     onToggleCompleted: () -> Unit,
     errorMessage: String?,
+    myReminder: Int?,   // Step 83：自分のリマインダー（何分前）
+    onMyReminderChange: (Int?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -344,11 +352,33 @@ private fun DetailBody(
             }
         }
 
-        // --- リマインダー ---
-        DetailRow(
-            icon = Icons.Outlined.Notifications,
-            text = item.reminderMinutesBefore?.let { "${it}分前に通知" } ?: "通知なし",
-        )
+        // --- リマインダー（Step 83：自分の分。押すと分数を選べる。行の形とメニューは Claude） ---
+        // メニューを開いているかは画面の中だけの話なので、頭脳ではなく画面が覚える（消す確認の isDeleteConfirmOpen と同じ。Step 72）
+        var isReminderMenuOpen by rememberSaveable { mutableStateOf(false) }
+        Box {   // メニューは行の上に浮くので、行と同じ Box に入れる（§3-(96) ①。作成画面のリマインダーと同じ）
+            DetailRow(
+                icon = Icons.Outlined.Notifications,
+                text = myReminder?.let { "${it}分前に通知（自分）" } ?: "通知なし（自分）",
+                onClick = { isReminderMenuOpen = true },
+                actionLabel = "自分のリマインダーを変える",
+            )
+            DropdownMenu(
+                expanded = isReminderMenuOpen,
+                onDismissRequest = { isReminderMenuOpen = false },
+            ) {
+                listOf<Int?>(null, 5, 10, 30).forEach { minutes ->
+                    DropdownMenuItem(
+                        text = { Text(minutes?.let { "${it}分前" } ?: "なし") },
+                        onClick = {
+                            isReminderMenuOpen = false
+                            // TODO(83-E-4) 選んだ分数 minutes を、呼び鈴〔呼び鈴〕onMyReminderChange で頭脳へ渡す（鳴らすので () を付ける）
+                            //   お手本：作成画面の onClick = { onReminderChange(minutes) } の中身
+                            onMyReminderChange(minutes)
+                        },
+                    )
+                }
+            }
+        }
 
         // --- メモ ---
         val description = item.description
@@ -384,6 +414,7 @@ private fun DetailRow(
     icon: ImageVector? = null,
     leading: @Composable () -> Unit = {},
     onClick: (() -> Unit)? = null,   // Step 81-E：押せる行（場所）。null なら押せない（今までの行）
+    actionLabel: String = "Google マップで開く",   // Step 83：「›」の読み上げ。リマインダーの行で変える（Claude）
 ) {
     Row(
         verticalAlignment = Alignment.Top,
@@ -407,7 +438,7 @@ private fun DetailRow(
         if (onClick != null) {
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = "Google マップで開く",
+                contentDescription = actionLabel,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -577,7 +608,6 @@ private val PREVIEW_EVENT = ScheduleItem.Event(
     title = "打ち合わせ",
     description = "会議室A",
     createdBy = "1",
-    reminderMinutesBefore = null,
     startAt = Instant.parse("2026-08-14T05:00:00Z"),
     updatedAt = Instant.parse("2026-08-14T05:00:00Z"),
     endAt = Instant.parse("2026-08-14T06:00:00Z"),
@@ -592,7 +622,6 @@ private val PREVIEW_TASK = ScheduleItem.Task(
     title = "レポート提出",
     description = null,
     createdBy = "2",
-    reminderMinutesBefore = null,
     dueAt = Instant.parse("2026-08-16T14:59:00Z"),
     updatedAt = Instant.parse("2026-08-14T05:00:00Z"),
     isCompleted = false,

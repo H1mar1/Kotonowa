@@ -255,7 +255,7 @@ private fun ScheduleItem.toMap(): Map<String, Any?> {
         "title" to title,
         "description" to description,
         "createdBy" to createdBy,
-        "reminderMinutesBefore" to reminderMinutesBefore,
+        // Step 83：reminderMinutesBefore は書かない（人ごとの reminders/{uid} へ引っ越した）。前の書類に残っている値は読まない
         "updatedAt" to Date.from(updatedAt),
         // Step 55：写しの印。ふつうの予定は null のまま保存する（「印が無い」＝ふつうの予定。ルール・関数もそう読む）
         FIELD_LINKED_FROM to linkedFrom,
@@ -311,7 +311,6 @@ private fun DocumentSnapshot.toScheduleItem(): ScheduleItem {
     val description = getString("description")
     val createdBy =
         getString("createdBy") ?: throw IllegalStateException("createdByが入っていません")
-    val reminderMinutesBefore = getLong("reminderMinutesBefore")?.toInt()
     val updatedAt = getDate("updatedAt")?.toInstant()
         ?: throw IllegalStateException("updatedAtが入っていません")
     // Step 55：写しの印。ふつうの予定（Step 55 より前の書類も）には無いので、無ければ null のまま（throw しない。description と同じ）
@@ -330,7 +329,6 @@ private fun DocumentSnapshot.toScheduleItem(): ScheduleItem {
             title = title,
             description = description,
             createdBy = createdBy,
-            reminderMinutesBefore = reminderMinutesBefore,
             updatedAt = updatedAt,
             startAt = getDate("startAt")?.toInstant()
                 ?: throw IllegalStateException("startAtが入っていません"),
@@ -355,7 +353,6 @@ private fun DocumentSnapshot.toScheduleItem(): ScheduleItem {
             title = title,
             description = description,
             createdBy = createdBy,
-            reminderMinutesBefore = reminderMinutesBefore,
             updatedAt = updatedAt,
             dueAt = getDate("dueAt")?.toInstant()
                 ?: throw IllegalStateException("dueAtが入っていません"),

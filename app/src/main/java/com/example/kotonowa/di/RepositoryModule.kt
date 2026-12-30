@@ -1,5 +1,7 @@
 package com.example.kotonowa.di
 
+import com.example.kotonowa.domain.repository.ReminderSettingRepository
+import com.example.kotonowa.data.repository.ReminderSettingRepositoryImpl
 import com.example.kotonowa.domain.repository.PlaceSearchRepository
 import com.example.kotonowa.domain.repository.ThemeColorRepository
 import com.example.kotonowa.data.local.GeocoderPlaceSearchRepository
@@ -119,4 +121,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindPlaceSearchRepository(impl: GeocoderPlaceSearchRepository): PlaceSearchRepository
+
+    // Step 83：自分のリマインダー設定（予定の下の reminders/{uid}）
+    // TODO(83-A-4) 約束の〔型〕を書く。お手本はすぐ上の bindPlaceSearchRepository（: の右は約束。81-D-2 で踏んだところ）
+    @Binds
+    @Singleton
+    abstract fun bindReminderSettingRepository(impl: ReminderSettingRepositoryImpl): ReminderSettingRepository
 }

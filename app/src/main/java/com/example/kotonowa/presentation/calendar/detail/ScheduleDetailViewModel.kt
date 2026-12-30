@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.calendar.detail
 
+import com.example.kotonowa.domain.repository.ReminderSettingRepository
 import com.example.kotonowa.presentation.calendar.toggleTaskCompleted
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -41,6 +42,8 @@ import javax.inject.Inject
 class ScheduleDetailViewModel @Inject constructor(
     private val scheduleRepository: ScheduleRepository, // 予定/タスクを出し入れする窓口
     private val reminderScheduler: ReminderScheduler,
+    // Step 83：自分のリマインダー設定（Claude）
+    private val reminderSettingRepository: ReminderSettingRepository,
     private val authRepository: AuthRepository,         // 自分の uid を知る窓口（Step 38）
     private val calendarRepository: CalendarRepository, // 名簿（members）を見る窓口（Step 38）
     private val chatRepository: ChatRepository,         // 貼る先のトークを並べる窓口（Step 53-G。Claude が足した）
@@ -76,6 +79,49 @@ class ScheduleDetailViewModel @Inject constructor(
     // ViewModel が作られた直後に 1 回だけ走る。開いた瞬間に読み込みを始めたいのでここで呼ぶ。
     init {
         load()
+        observeMyReminder()   // Step 83（Claude）
+    }
+
+    /**
+     * Step 83：この予定の「自分のリマインダー」を見張って、通知の行に出す。
+     * 行を押して変えると Firestore の付箋が書き換わり、ここに新しい分数が流れてくる（画面は頭脳の箱を読むだけ。Step 20 と同じ考え方）。
+     * 付箋のルールは予定を見ないので、予定が消されてもこの見張りは断られない（Step 48 のような警告は出ない）。
+     */
+    private fun observeMyReminder() {
+        viewModelScope.launch {
+            try {
+                reminderSettingRepository.observeMyReminder(itemId).collect { minutes ->
+                    // TODO(83-E-1) 流れてきた分数 minutes を、UiState の箱 myReminder に入れる
+                    //   お手本：load() の中の _uiState.update { it.copy(item = item, isLoading = false) }（copy の中は「項目名 = 値」）
+                    _uiState.update { it.copy(myReminder = minutes) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 読めなくても（ログアウト直後など）行が「通知なし」のままになるだけなので、何もしない（Claude）
+            }
+        }
+    }
+
+    /**
+     * Step 83：通知の行で選んだ分数を、自分の付箋に貼って、この端末で予約し直す。
+     * 閲覧者や写しを見ている人も使える（予定そのものは書き換えないので、ルールは「読める人なら」付箋を許す。83-B）。
+     */
+    fun onMyReminderChange(minutes: Int?) {
+        val item = _uiState.value.item ?: return
+        viewModelScope.launch {
+            // TODO(83-E-2) 誰の：〔箱〕reminderSettingRepository の ／ 何をする：〔係〕setMyReminder で、この予定の id（itemId）と選んだ分数（minutes）を渡す
+            //   お手本：83-D-5（編集画面の保存）と同じ形。答えの封筒に .onSuccess { } を続ける
+            reminderSettingRepository.setMyReminder(itemId, minutes)
+                .onSuccess {
+                    // TODO(83-E-3) 貼れたら、この端末で予約し直す。誰の：〔箱〕reminderScheduler の ／ 何をする：〔係〕schedule（予定 item と分数 minutes）
+                    //   「なし」（null）なら schedule の中で予約が取り消される（Step 26）
+                    reminderScheduler.schedule(item, minutes)
+                }
+                .onFailure {
+                    _uiState.update { it.copy(errorMessage = "リマインダーを変えられませんでした") }   // Claude
+                }
+        }
     }
 
     /** itemId の 1 件を読み込んで uiState.item に入れる。 */
@@ -297,12 +343,14 @@ class ScheduleDetailViewModel @Inject constructor(
         viewModelScope.launch {
             // TODO(55-C-4) 写しを作る：誰の：この予定〔箱〕item の ／ 何をする：写しを作る〔係〕toLinkedCopy（55-A）
             //   渡す 3 つ：入れ先 calendarId・入れた人 myUid・小窓で選んだリマインダー state.copyReminder
-            val copy = item.toLinkedCopy(calendarId, myUid, state.copyReminder)
+            val copy = item.toLinkedCopy(calendarId, myUid)   // Step 83：リマインダーは写しに持たせず、下で自分の分として置く
             scheduleRepository.addItem(copy)
                 .onSuccess {
                     // TODO(55-C-5) 写しのリマインダーを予約する：誰の：リマインダーの係〔箱〕reminderScheduler の ／ 何をする：予約する〔係〕schedule（写し copy を渡す）
                     //   delete() の onSuccess の reminderScheduler.cancel(itemId) と同じ形（係と渡すものが違う）。「なし」なら schedule の中で予約しない（Step 26）
-                    reminderScheduler.schedule(copy)
+                    // Step 83：写しのリマインダーを「入れた人（自分）の分」として置いてから予約する（Claude）
+                    reminderSettingRepository.setMyReminder(copy.id, state.copyReminder)
+                    reminderScheduler.schedule(copy, state.copyReminder)
                     // 押した入れ先を「入っています」にして、一言を出す（Claude が書いた）
                     val name = state.copyTargets.firstOrNull { target -> target.calendarId == calendarId }?.name ?: ""
                     _uiState.update {

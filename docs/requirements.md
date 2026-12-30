@@ -239,6 +239,13 @@ Phase2 のUI実装時に、必要なメッセージが出揃ってからまと�
     共有カレンダーの一覧は「公開（`isPrivate == false`）」と「自分が作った（`createdBy == 自分`）」の 2 本で読み、束ねる。
     Step 82 より前の予定には `isPrivate` が無い（2 本目の絞り込みに引っかからない）ので、サーバー側から一度だけ全部に `false` を書き足す
   - 既知の制限：公開のうちに入れた写し（Step 55）は、元をあとで非公開にすると写しも非公開になる（関数が書き写す）が、写しを作った人には見えたまま（写しの作った人はその人のため）
+- **メンバーごとのリマインダー（Step 83。2026-12-31 にユーザーが選択。§7 のバックログ「メンバーごとの個別リマインダー設定」）**
+  - それまでリマインダーは「予定に 1 つ」（`events.reminderMinutesBefore`）で、予約されるのは保存した人の端末だけだった（ほかのメンバーには鳴らない・編集者が保存すると作った人の設定を上書きする）
+  - **1 人 1 枚**にする：`events/{予定 id}/reminders/{uid}` に `uid` と `minutesBefore`（何分前）。通知なしなら書類ごと消す。書けるのは本人の分だけ、その予定を読める人だけ
+  - **入口**：詳細画面の「🔔 通知」の行を押して選ぶ（閲覧者や写しを見ている人も、自分の分は付けられる）。作成・編集画面の欄も「自分のリマインダー」になる
+  - 予定の日時が変わったら、関数 `refreshReminders` が `reminders` に書類がある人全員の端末へ合図を送って付け直す（Step 56 の仕組み）。予定が消えたら `reminders` も関数が片付ける
+  - 鳴る直前の読み直し（Step 56）は「今ログインしている人の分」を読む。ログアウトして別の人がログインしても、前の人のリマインダーは鳴らない
+  - **今あるデータ**：予定の `reminderMinutesBefore` を「作った人の分」として `reminders/{createdBy}` に移す（サーバーから一度だけ）。予定の欄はアプリから使わなくなる
 ---
 
 ## 4. データモデル（Cloud Firestore）
@@ -251,6 +258,7 @@ Phase2 のUI実装時に、必要なメッセージが出揃ってからまと�
 | `calendars` | トップレベル | calendarId, name, ownerUid, type, color, createdAt, **memberUids[]**, **photoUrl?, iconEmoji?**（Step 59） |
 | `calendars/{calendarId}/members` | サブコレクション | uid, role(owner/editor/viewer), joinedAt, invitedBy, displayName?, email?, **photoUrl?, iconEmoji?, iconColor?**（Step 58。関数が名刺から写す） |
 | `events` | トップレベル（calendarId参照） | eventId, calendarId, type(event/task), title, description, startAt, endAt, allDay, dueAt, isCompleted, sortAt, createdBy, reminderMinutesBefore, updatedAt, updatedBy, linkedFrom?, linkedCalendarId?（Step 55。写しだけ）, **mark?**（Step 65。予定だけ・升目の印の絵文字） |
+| `events/{eventId}/reminders`（Step 83） | サブコレクション | uid, minutesBefore（その人のリマインダー。通知なしなら書類なし） |
 | `invites` | トップレベル | inviteId, calendarId, **calendarName**, invitedEmail, role, status, invitedBy, createdAt |
 | `calendars/{calendarId}/messages`（Phase 5 案） | サブコレクション | messageId, senderUid, senderName, text, attachment?（itemId, calendarId, title, isTask, at, allDay。Step 53）, createdAt |
 | `directChats`（Phase 5） | トップレベル | chatId（2 人の uid を小さい順に `_` でつなぐ）, memberUids[2], **memberNames{uid: 名前}**, **memberIcons{uid: {photoUrl, iconEmoji, iconColor}}**（Step 58）, viaCalendarId, lastMessageText, lastMessageAt, createdAt |
@@ -349,8 +357,8 @@ Cloud Functionsのデプロイ・FCM送受信は初見だと詰まりやすい�
 - ~~`users` の読み取り権限の絞り込み（2026-09-24 追加）~~ → **2026-11-22 対応済み（Step 46）**。
   `users` は本人だけが読める。招待の相手探しはサーバーの関数 `sendInvite`（`onCall`）が行い、
   メンバー画面の名前・メールは名簿の行（`calendars/{id}/members/{uid}` の `displayName` / `email`）に写して持つ
-- イベント単位での公開範囲制御（カレンダー共有中でも一部の予定を非公開にする機能）
-- メンバーごとの個別リマインダー設定
+- ~~イベント単位での公開範囲制御（カレンダー共有中でも一部の予定を非公開にする機能）~~ → **2026-12-31 対応済み（Step 82）**。上の「予定ごとの非公開」を参照
+- ~~メンバーごとの個別リマインダー設定~~ → **Step 83 で対応**。上の「メンバーごとのリマインダー」を参照
 - **予定・タスクを別のカレンダーにも入れる（2026-11-24 にユーザーが要望）** → **2026-12-09 に設計（Step 55）**。下の「つながった予定」を参照
 - ダークモード・多言語対応
 - CI/CD（GitHub Actions等）の導入

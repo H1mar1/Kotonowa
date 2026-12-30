@@ -1,5 +1,6 @@
 package com.example.kotonowa.data.local
 
+import com.example.kotonowa.domain.repository.ReminderSettingRepository
 import com.example.kotonowa.R
 import android.Manifest
 import android.content.Context
@@ -50,6 +51,8 @@ class ReminderWorker @AssistedInject constructor(
     private val scheduleRepository: ScheduleRepository,
     // TODO(56-C-2) 同じ形で、予約係〔型〕ReminderScheduler を受け取る（箱の名前は reminderScheduler）
     private val reminderScheduler: ReminderScheduler,
+    // Step 83：自分のリマインダー設定（何分前か）の窓口（Claude）
+    private val reminderSettingRepository: ReminderSettingRepository,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
@@ -94,13 +97,17 @@ class ReminderWorker @AssistedInject constructor(
             } else {
                 // TODO(56-C-5) 誰の：読み直した予定〔箱〕item の ／ 何をする：〔係〕reminderAt() で今の通知時刻を出す
                 //   null（リマインダーが外された）なら鳴らさずに成功で終える。お手本：56-B-5 の行（終わり方だけ return Result.success()）
-                val notifyAt = item.reminderAt() ?: return Result.success()
+                // Step 83：今ログインしている人の「何分前か」を読み直す。別の人がログインしていれば、その人の分（たいてい無し）になる
+                // TODO(83-C-3) 誰の：リマインダー設定の窓口〔箱〕reminderSettingRepository の ／ 何をする：〔係〕getMyReminder(itemId) で 1 回読む
+                //   封筒から中身を取り出す（読めなければ null）。お手本：2 つ上の val item = result.getOrNull()
+                val minutesBefore = reminderSettingRepository.getMyReminder(itemId).getOrNull()
+                val notifyAt = item.reminderAt(minutesBefore) ?: return Result.success()
                 // 「今から 1 分後」。WorkManager は数分遅れることがあるので、少しのずれでは予約し直さない
                 val soon = Instant.now().plus(1, ChronoUnit.MINUTES)
                 // TODO(56-C-6) 通知時刻 notifyAt が soon より後か（＝日時が後ろへずれた）。grammar §4-(84) の isAfter
                 if (notifyAt.isAfter(soon)) {
                     // TODO(56-C-7) 誰の：予約係〔箱〕reminderScheduler の ／ 何をする：〔係〕schedule で item を予約し直す
-                    reminderScheduler.schedule(item)
+                    reminderScheduler.schedule(item, minutesBefore)
                     return Result.success()
                 }
                 // TODO(56-C-8) 鳴らす題名〔箱〕title を、読み直した予定の題名に差し替える（題名が直されていても新しい方で鳴る）

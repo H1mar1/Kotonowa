@@ -16,11 +16,11 @@ interface ReminderScheduler {
      * 予定/タスクのリマインダーを予約する。
      *
      * 同じ予定の予約が既にあれば置き換える。
-     * [ScheduleItem.reminderMinutesBefore] が null（通知なし）のときや、
+     * Step 83：何分前か（[minutesBefore]）は人ごとなので、予定とは別に渡す。null（通知なし）のときや、
      * 通知時刻が既に過ぎているときは、予約せずに取り消すだけ。
      */
     // ★1 予定 1 件を受け取る。返すものは無い
-    fun schedule(item: ScheduleItem)
+    fun schedule(item: ScheduleItem, minutesBefore: Int?)
 
     /**
      * 予定/タスクの予約を取り消す。削除したときや、通知なしに変えたときに使う。

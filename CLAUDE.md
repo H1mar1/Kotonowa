@@ -1189,6 +1189,32 @@ Gemini・統計の質問やコードの貼り付けで止まる。どちらも `
 - **63-D（12-18）。** カレンダー：上のバーが時計のすぐ下へ・下のタブが細く・日曜赤／土曜青・「12月16日(水)」の見出しと上寄せの薄い案内。暗いテーマも土日が読める。詳細・作成・設定・トーク画面も帯に重ならない。`FATAL` / `PERMISSION_DENIED` 0 件
 - 💡 次の候補：① `Scaffold` の無い画面（詳細・作成など）の背景が、さくらの白ではなく灰色がかった白（窓の既定の背景）② 一覧の行・詳細・作成の曜日が端末の言語で `(Wed)` になる（既存の型紙に `Locale.JAPAN` が無い）③ 予定の印の ❤️
 
+### Step 83：メンバーごとのリマインダー（ブランチ `feature/member-reminders`、2026-12-31〜）
+
+**設計は `docs/requirements.md` の「メンバーごとのリマインダー」（2026-12-31 にユーザーが選択）。** リマインダーを「予定に 1 つ」から「1 人 1 枚」（`events/{id}/reminders/{uid}`）へ。
+入口は詳細画面の「🔔 通知」の行（閲覧者・写しを見ている人も付けられる）＋作成・編集画面の欄。今ある `reminderMinutesBefore` は作った人の分として移す。
+
+| | 内容 | 状態 |
+|---|---|---|
+| 83-A | 窓口 `ReminderSettingRepository`（`getMyReminder` / `observeMyReminder` / `setMyReminder`）＋実装＋`RepositoryModule`（住所・見張りは Claude） | ✅ 12-31（A-1 はユーザー。A-2 の直しと A-3・4 はユーザーの依頼で Claude） |
+| 83-B | ルール（`reminders` は本人の分だけ・予定を読める人だけ）＋今ある設定を移す（Claude）＋公開 | ✅ 12-31 公開済み（nemiu・neru.test の 5 分前を `reminders/{createdBy}` へ。予定の欄は残してある） |
+| 83-C | 予約の係・鳴る直前の読み直し・関数からの合図を「自分の分」で（`ScheduleItem.reminderMinutesBefore` を外す。外す作業・写しの分・Worker と Service の材料は Claude） | ✅ 12-31（C-2〜4 の直しは Claude） |
+| 83-D | 作成・編集画面：自分のリマインダーを読み込む・保存する（`loadMyReminder` の形・写しの分・欄の名前は Claude） | ✅ 12-31（D-4 の直しは Claude） |
+| 83-E | 詳細画面：通知の行を押して選ぶ（見張りの形・行とメニュー・`actionLabel` は Claude） | ✅ 12-31（E-1 の直しは Claude） |
+| 83-F | 関数：日時が変わったら `reminders` の全員へ合図・予定が消えたら片付ける（Claude）＋公開 | ✅ 12-31 公開済み（`onReminderWritten` を新設） |
+| 83-G | 実機確認 | ✅ 12-31（Claude が adb で操作） |
+
+- 83-A で踏んだところ：`snapshot(FIELD_MINUTES_BEFORE)?.toInt()`（〔係〕`getLong` 抜け。書類の〔箱〕を係として呼んだ。`snapshot.getLong(…)` に直したのは Claude）。お手本の行は書類の中にいるので左に `snapshot.` が無い
+- 83-C で踏んだところ：`item.reminderAt(item.reminderAt(minutesBefore))`（外側がもう書いてある穴に係ごと入れ、時刻を「何分前」に渡した）、`getMyReminder(itemId)` を封筒のまま渡した（2 か所。`.getOrNull()` で開ける）。どれもビルドで止まった。C-1 は一発で正解
+- 83-D：Claude が答えを入れて adb で先に確認（`+tester`）：マイカレンダーに「Rem83」を「10分前」で作成 → `events/{id}/reminders/{+tester の uid}` に `minutesBefore: 10` → 編集で開くと欄に「10分前」→「なし」で保存 → 付箋が消えた。Rem83 は残してある
+- 83-D で踏んだところ：`loadLinkTargets(loadMyReminder(item.id))`（お手本の行の中に係を入れ子にした。答えの無い係を引数に渡し `actual type is 'Unit'`）、`setMyReminder(itemId, …)`（頭脳の〔箱〕`itemId` は作成モードで null。`String?` でビルドが止まり、`item.id` に）。D-2 の `getOrNull()` を D-3 に書いたのは動くが、`minutes` の中身が封筒になるので D-2 へ移した
+- 83-E：Claude が答えを入れて adb で先に確認（`+tester`）：Rem83 の詳細に「5分前に通知（自分）」→ 押して 30 分前 → 行と付箋が 30 に。school の 5rererere（test 作）で「通知なし（自分）」→ 10 分前 → `reminders/{+tester}` ができ、test の付箋は触らない。`FATAL` / `PERMISSION_DENIED` 0 件
+- 83-E で踏んだところ：`it.copy(minutes = myReminder)`（`copy` の左右が逆。左は UiState の項目名、右は今ある〔箱〕。お手本 `item = item` が左右同じ名前で見分けにくかった）。E-2〜4 は一発で正解
+- **83-G（12-31、adb・`+tester`）。** school の 1/2 に R83 を作り、詳細の通知の行で 10 分前 → 付箋ができ、端末に 1/2 2:50 の予約・関数 `onReminderWritten` が「通知を送った success:1」。
+  管理者の API で R83 の日時を 1 時間後ろへ（test が直した代わり）→ 約 1 分で端末の予約が 3:50 に付け直された（`refreshReminders` → 合図 → `getMyReminder` で読み直し）。
+  R83 を削除 → 付箋が片付き（`refreshReminders`）、予約も消えた。test の付箋（nemiu・neru.test の 5 分前）と `+tester` の付箋（5rererere の 10 分前）は別々に並んでいる。`FATAL` / `PERMISSION_DENIED` 0 件。
+  Rem83（`+tester` のマイカレンダー・12/31 3:00・10 分前）は残してある。**これで Step 83 は完了。**
+
 ### Step 82：予定ごとの非公開（ブランチ `feature/private-events`、2026-12-31〜）
 
 **設計は `docs/requirements.md` の「予定ごとの非公開」（2026-12-31 にユーザーが選択）。** 見られるのは作った本人だけ／ほかの人にはまったく出さない／予定とタスクの両方／トークに貼る・ほかのカレンダーへ入れるはできなくする。

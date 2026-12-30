@@ -413,7 +413,7 @@ private fun ScheduleEditContent(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Text("リマインダー", modifier = Modifier.padding(start = 12.dp).weight(1f))
+                        Text("自分のリマインダー", modifier = Modifier.padding(start = 12.dp).weight(1f))
                         // 選ばれていなければ「なし」、選ばれていればその分数を出す（§4-⑮）
                         Text(
                             uiState.reminderMinutesBefore?.let { "${it}分前" } ?: "なし",
