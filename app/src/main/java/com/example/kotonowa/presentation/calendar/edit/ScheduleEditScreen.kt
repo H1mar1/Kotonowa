@@ -4,6 +4,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Place
@@ -113,6 +114,7 @@ fun ScheduleEditScreen(
         onPlacePickerConfirm = viewModel::confirmPickedPlace,
         onPlacePickerDismiss = viewModel::dismissPlacePicker,
         onAllDayChange = viewModel::onAllDayChange,
+        onPrivateChange = viewModel::onPrivateChange,   // Step 82（Claude）
         // TODO(65-B-5) 印が選ばれたら：頭脳の onMarkChange を、見た目係にそのまま手渡す（すぐ上の行と同じ形）
         onMarkChange = viewModel::onMarkChange,
         onStartDateClick = { viewModel.onPickerOpen(PickerTarget.START_DATE) },
@@ -162,6 +164,7 @@ private fun ScheduleEditContent(
     onPlacePickerConfirm: () -> Unit,
     onPlacePickerDismiss: () -> Unit,
     onAllDayChange: (Boolean) -> Unit,
+    onPrivateChange: (Boolean) -> Unit,   // Step 82
     onMarkChange: (String?) -> Unit,   // Step 65（Claude）
     onStartDateClick: () -> Unit,
     onStartTimeClick: () -> Unit,
@@ -368,6 +371,34 @@ private fun ScheduleEditContent(
 
             // --- まとまり 4：リマインダーとほかのカレンダー ---
             EditSection {
+                // Step 82：非公開のスイッチ（共有カレンダーで、作った本人のときだけ。行の形は Claude）
+                if (uiState.canBePrivate) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Outlined.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
+                            Text("自分だけに表示")
+                            Text(
+                                "ほかのメンバーには見えません",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            // TODO(82-C-5) 今の値：状態の isPrivate。お手本：上の「終日」の checked = uiState.allDay
+                            checked = uiState.isPrivate,
+                            onCheckedChange = onPrivateChange,
+                        )
+                    }
+                    HorizontalDivider()
+                }
+
                 // リマインダー（grammar §3-(107)）。メニューは行の上に浮くので、同じ Box に入れる（§3-(96) ①）
                 Box {
                     Row(
@@ -404,7 +435,9 @@ private fun ScheduleEditContent(
                 }
 
                 // Step 55-D：ほかのカレンダーにも入れる（候補が無ければ出さない）
-                if (uiState.linkTargets.isNotEmpty()) {
+                // TODO(82-C-6) Step 82：非公開のときも出さない。今の条件に「かつ 非公開ではない」を足す
+                //   誰の：状態（uiState）の isPrivate が ／ 何か：「いいえ」。「〜ではない」は先頭に !（§4 の !。Step 38-B の if (!uiState.canEdit) と同じ）
+                if (uiState.linkTargets.isNotEmpty() && !uiState.isPrivate) {
                     HorizontalDivider()
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                         Icon(
@@ -692,6 +725,7 @@ private fun ScheduleEditContentPreview() {
             onPlacePickerConfirm = {},
             onPlacePickerDismiss = {},
             onAllDayChange = {},
+            onPrivateChange = {},
             onMarkChange = {},
             onStartDateClick = {},
             onStartTimeClick = {},

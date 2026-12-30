@@ -33,6 +33,14 @@ sealed class ScheduleItem {
     abstract val linkedCalendarId: String?
 
     /**
+     * Step 82：非公開か。true なら、作った本人（createdBy）だけが見られる。共有カレンダーの中でだけ意味がある
+     * （マイカレンダーはもともと本人しか見られない）。
+     */
+    // TODO(82-A-1) 非公開かどうかの項目。名前は isPrivate、中身は「はい／いいえ」
+    //   お手本：すぐ上の abstract val linkedCalendarId: String?（親は「中身はこの型です」と約束するだけ。値も既定値も書かない）
+    abstract val isPrivate: Boolean
+
+    /**
      * 予定。開始と終了の時刻を持つ。
      */
     data class Event(
@@ -64,6 +72,9 @@ sealed class ScheduleItem {
         override val linkedFrom: String? = null,
         override val linkedCalendarId: String? = null,
 
+        // Step 82：非公開か（Claude が書いた。下の Task のお手本）。既定値 false ＝ 公開。
+        //   既定値があるので、今までの Event(…) の呼び出しは書き換えなくてよい
+        override val isPrivate: Boolean = false,
 
         ) : ScheduleItem()
 
@@ -86,6 +97,9 @@ sealed class ScheduleItem {
         // TODO(55-A-1) 写しの印 2 つ。すぐ上の Event に Claude が書いた 2 行と同じ（override・? 付きの文字・既定値 null）
         override val linkedFrom: String? = null,
         override val linkedCalendarId: String? = null,
+
+        // TODO(82-A-2) 非公開かの項目。すぐ上の Event に Claude が書いた 1 行と同じ（override・はい／いいえ・既定値 false）
+        override val isPrivate: Boolean = false,
 
         ) : ScheduleItem()
 }

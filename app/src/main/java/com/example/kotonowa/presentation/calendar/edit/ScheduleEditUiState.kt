@@ -130,6 +130,17 @@ data class ScheduleEditUiState(
     /** Step 72：編集で開いたか（上のバーの題名を「予定を編集」にする。作成なら「新しい予定」。Claude が書いた） */
     val isEditMode: Boolean = false,
 
+    // Step 82：非公開にするか（スイッチの今の値）
+    // TODO(82-C-1) 名前は isPrivate、中身は「はい／いいえ」、最初は「いいえ」（公開）
+    //   お手本：上の val allDay: Boolean = false,
+    val isPrivate: Boolean = false,
+
+    /**
+     * Step 82：非公開のスイッチを出すか（Claude が書いた）。共有カレンダーで、作った本人のときだけ true。
+     * マイカレンダーはもともと本人だけ／ほかの人が作った予定は本人しか切り替えられない（ルール）／写しは元に合わせるので出さない
+     */
+    val canBePrivate: Boolean = false,
+
     )
 
 /**

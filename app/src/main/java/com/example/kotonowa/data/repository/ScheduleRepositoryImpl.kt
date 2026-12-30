@@ -7,9 +7,12 @@ import com.example.kotonowa.domain.repository.ScheduleRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.time.Instant
 import java.util.Date
@@ -29,6 +32,8 @@ private const val FIELD_UPDATED_BY = "updatedBy"
 private const val FIELD_LINKED_FROM = "linkedFrom"
 private const val FIELD_LINKED_CALENDAR_ID = "linkedCalendarId"
 // Step 81：予定の場所（項目の中の表）と、その中の 3 つの名札
+// Step 82：非公開か（true なら作った本人だけが読める。ルールもこの名札で判定する）
+private const val FIELD_IS_PRIVATE = "isPrivate"
 private const val FIELD_PLACE = "place"
 private const val FIELD_PLACE_NAME = "name"
 private const val FIELD_PLACE_LAT = "latitude"
@@ -122,37 +127,36 @@ class ScheduleRepositoryImpl @Inject constructor(
     /**
      * 指定した期間の予定/タスクを監視する。
      *
-     * Firestore の「変わったら教える」機能はコールバック（呼び返し）方式なので、
-     * [callbackFlow] で Flow の管に変換して流す（§2-㊾）。
+     * Step 82：非公開の予定は作った本人しか読めない（ルール）。Firestore のルールは「読めない書類が混ざるかもしれない一覧」を
+     * 丸ごと断るので、共有カレンダーは「公開の予定」と「自分が作った予定」の 2 本で読んで束ねる（[observeShared]）。
+     * マイカレンダーはもともと本人しか読めないので、今までどおり 1 本。
      */
     override fun observeItems(
         calendarId: String,
         from: Instant,
         to: Instant,
-    ): Flow<List<ScheduleItem>> = callbackFlow {
+    ): Flow<List<ScheduleItem>> {
+        val myUid = firebaseAuth.currentUser?.uid
 
-        val registration = firestore.collection(COLLECTION_EVENTS)
+        // 2 本とも、この「土台」に絞り込みを 1 つ足して作る（土台は今までの 1 本と同じ）
+        val base = firestore.collection(COLLECTION_EVENTS)
             .whereEqualTo("calendarId", calendarId)
             .whereGreaterThanOrEqualTo("sortAt", Date.from(from))
             .whereLessThan("sortAt", Date.from(to))
             .orderBy("sortAt")
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    close(error)
-                    return@addSnapshotListener
-                }
 
-                val items = snapshot?.documents
-                    ?.mapNotNull { doc -> runCatching { doc.toScheduleItem() }.getOrNull() }
-                    ?: emptyList()
+        // TODO(82-B-1) マイカレンダーなら土台の 1 本だけ。条件：〔箱〕calendarId が〔箱〕myUid と等しい（Step 33 の「マイカレンダーの id ＝ uid」）
+        //   ログインしていない（myUid が null）ときも、ここで 1 本にしてしまう（どうせルールに断られる）
+        //   お手本：38-C の calendarId == myUid
+        if (calendarId==myUid || myUid == null) return base.observeAsItems()
 
-                trySend(items)
-            }
-
-
-        awaitClose {
-            registration.remove()
-        }
+        return observeShared(
+            // TODO(82-B-2) 1 本目：公開の予定。誰の：土台〔箱〕base に ／ 何をする：「名札 FIELD_IS_PRIVATE が false と等しい」の絞り込みを足す
+            //   お手本：土台の .whereEqualTo("calendarId", calendarId)（名札と値の順。値はここでは false）
+            publicItems = base.whereEqualTo(FIELD_IS_PRIVATE, false).observeAsItems(),
+            // TODO(82-B-3) 2 本目：自分が作った予定（自分の非公開も、自分の公開も入る）。名札は "createdBy"、値は〔箱〕myUid
+            mineItems = base.whereEqualTo("createdBy",myUid).observeAsItems(),
+        )
     }
 
     /**
@@ -160,30 +164,61 @@ class ScheduleRepositoryImpl @Inject constructor(
      *  ① 期間（sortAt の範囲）で絞らず、代わりに type が "task" のものだけに絞る
      *  ② orderBy を付けない。「〜と等しい」の条件だけなら、Firestore は複合インデックス（Step 16-F）を作らなくても検索できる。
      *     並べ替えは受け取った側（タスク一覧の頭脳）が行う
+     * Step 82：共有カレンダーは observeItems と同じく 2 本で読む（どちらも「〜と等しい」だけなので、索引は要らない）
      */
-    override fun observeTasks(calendarId: String): Flow<List<ScheduleItem.Task>> = callbackFlow {
-        val registration = firestore.collection(COLLECTION_EVENTS)
-            // TODO(47-A-1) 絞り込み 2 つ。どちらも「〜と等しい」（observeItems の 1 つ目と同じ命令）
-            //   1 つ目：calendarId が、引数の calendarId と等しい
-            //   2 つ目：type が "task" と等しい（保存するとき toMap で付けている文字。予定は "event"）
-            .whereEqualTo("calendarId",calendarId)
+    override fun observeTasks(calendarId: String): Flow<List<ScheduleItem.Task>> {
+        val myUid = firebaseAuth.currentUser?.uid
+        val base = firestore.collection(COLLECTION_EVENTS)
+            .whereEqualTo("calendarId", calendarId)
             .whereEqualTo("type", "task")
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    close(error)
-                    return@addSnapshotListener
+
+        // TODO(82-B-4) observeItems の 82-B-1〜3 と同じ 3 か所（条件・1 本目の絞り込み・2 本目の絞り込み）
+        val items: Flow<List<ScheduleItem>> =
+            if (calendarId==myUid || myUid == null) base.observeAsItems()
+            else observeShared(
+                publicItems = base.whereEqualTo(FIELD_IS_PRIVATE, false).observeAsItems(),
+                mineItems = base.whereEqualTo("createdBy",myUid).observeAsItems(),
+            )
+
+        // type で絞っているので全部 Task のはずだが、型（List<ScheduleItem>）はそれを知らない。ここで Task の並びに変える（grammar §4-(141)）
+        return items.map { list -> list.filterIsInstance<ScheduleItem.Task>() }
+    }
+
+    /**
+     * Step 82：2 本の見張りを 1 本に束ねる（Claude が書いた）。
+     * 自分が作った公開の予定は 2 本の両方に入るので、id で 1 つにまとめる（distinctBy）。束ねたあとは sortAt の順に並べ直す
+     * （2 本それぞれの中は並んでいるが、つなげると順番が崩れるため）。
+     * combine は、どちらか 1 本に新しい一覧が流れるたびに、両方の最新を組み合わせて流し直す（grammar §2-(143)）。
+     */
+    private fun observeShared(
+        publicItems: Flow<List<ScheduleItem>>,
+        mineItems: Flow<List<ScheduleItem>>,
+    ): Flow<List<ScheduleItem>> = combine(publicItems, mineItems) { public, mine ->
+        (public + mine)
+            .distinctBy { item -> item.id }
+            .sortedBy { item ->
+                when (item) {
+                    is ScheduleItem.Event -> item.startAt
+                    is ScheduleItem.Task -> item.dueAt
                 }
-
-                val tasks = snapshot?.documents
-                    ?.mapNotNull { doc -> runCatching { doc.toScheduleItem() }.getOrNull() }
-                    // TODO(47-A-2) 翻訳した ScheduleItem の並びから、Task だけを拾う（grammar §4-(141) の filterIsInstance）
-                    //   type で絞っているので全部 Task のはずだが、型（List<ScheduleItem>）はそれを知らない。ここで Task の並びに変える
-                    ?.filterIsInstance<ScheduleItem.Task>()
-                    ?: emptyList()
-
-                trySend(tasks)
             }
+    }
 
+    /**
+     * Step 82：検索 1 本を見張って、予定の並びが流れる管にする（Claude が書いた。今までの observeItems の中身をそのまま切り出した）。
+     * 2 本で読むようになり、同じ見張りの書き方が 4 か所に要るため。Query への拡張関数（grammar §4-(140)）。
+     */
+    private fun Query.observeAsItems(): Flow<List<ScheduleItem>> = callbackFlow {
+        val registration = addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                close(error)
+                return@addSnapshotListener
+            }
+            val items = snapshot?.documents
+                ?.mapNotNull { doc -> runCatching { doc.toScheduleItem() }.getOrNull() }
+                ?: emptyList()
+            trySend(items)
+        }
         awaitClose { registration.remove() }
     }
 
@@ -226,6 +261,10 @@ private fun ScheduleItem.toMap(): Map<String, Any?> {
         FIELD_LINKED_FROM to linkedFrom,
         // TODO(55-A-2) 元のカレンダーの印。すぐ上の 1 行と同じ形（名札は FIELD_LINKED_CALENDAR_ID、値は linkedCalendarId）
         FIELD_LINKED_CALENDAR_ID to linkedCalendarId,
+        // Step 82：非公開か。null にせず、いつも true か false を保存する（ルールと一覧の読み方が「false と等しいか」で絞るため。無い書類は一覧に出てこない）
+        // TODO(82-A-3) 名札は FIELD_IS_PRIVATE、値はこの予定の〔箱〕isPrivate
+        //   お手本：すぐ上の FIELD_LINKED_CALENDAR_ID to linkedCalendarId,
+        FIELD_IS_PRIVATE to isPrivate,
     )
 
 
@@ -279,6 +318,10 @@ private fun DocumentSnapshot.toScheduleItem(): ScheduleItem {
     val linkedFrom = getString(FIELD_LINKED_FROM)
     // TODO(55-A-3) 元のカレンダーの印も同じく読む（すぐ上の 1 行と同じ形）
     val linkedCalendarId = getString(FIELD_LINKED_CALENDAR_ID)
+    // Step 82：非公開か。Step 82 より前の書類には無い（あとで全部に false を書き足すが、念のため）ので、無ければ「いいえ」（公開）
+    // TODO(82-A-4) 名札 FIELD_IS_PRIVATE を「はい／いいえ」として読み、無ければ false
+    //   お手本：下の isCompleted = getBoolean("isCompleted") ?: throw …。ここは無くてもよいので、?: の右を throw ではなく false にする
+    val isPrivate = getBoolean(FIELD_IS_PRIVATE) ?: false
 
     return when (getString("type")) {
         "event" -> ScheduleItem.Event(
@@ -302,6 +345,7 @@ private fun DocumentSnapshot.toScheduleItem(): ScheduleItem {
             place = toPlace(),
             linkedFrom = linkedFrom,
             linkedCalendarId = linkedCalendarId,
+            isPrivate = isPrivate,   // Step 82（Claude）
 
             )
 
@@ -319,6 +363,7 @@ private fun DocumentSnapshot.toScheduleItem(): ScheduleItem {
                 ?: throw IllegalStateException("isCompletedが入っていません"),
             linkedFrom = linkedFrom,
             linkedCalendarId = linkedCalendarId,
+            isPrivate = isPrivate,   // Step 82（Claude）
         )
 
         else -> throw IllegalStateException("typeが不正です")
