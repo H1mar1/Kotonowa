@@ -261,6 +261,41 @@ class CalendarViewModel @Inject constructor(
         closeCalendarMenu()
     }
 
+    /** Step 85：月・週・日の切り替え（Claude）。週・日にするときは、選んでいる日の月を読み込んでおく */
+    fun setViewMode(mode: CalendarViewMode) {
+        _uiState.update { it.copy(viewMode = mode) }
+        // 週・日で別の月へ進んでいて月に戻したときも、選んでいる日の月を出す
+        followSelectedMonth()
+    }
+
+    /** Step 85：上の「＜」。月表示なら前の月、週なら 7 日前、日なら前の日（Claude） */
+    fun showPrevious() = move(-1)
+
+    /** Step 85：上の「＞」（Claude） */
+    fun showNext() = move(1)
+
+    private fun move(step: Long) {
+        val state = _uiState.value
+        when (state.viewMode) {
+            CalendarViewMode.MONTH -> if (step < 0) showPreviousMonth() else showNextMonth()
+            CalendarViewMode.WEEK -> selectDate(state.selectedDate.plusWeeks(step))
+            CalendarViewMode.DAY -> selectDate(state.selectedDate.plusDays(step))
+        }
+    }
+
+    /**
+     * Step 85：選んでいる日が今読み込んでいる月と違えば、その月に切り替えて読み直す（Claude）。
+     * 読み込む範囲は月の升目 6 週分（observeMonth）なので、選んでいる日の週は前後の月にはみ出しても全部入っている
+     */
+    private fun followSelectedMonth() {
+        val state = _uiState.value
+        val month = YearMonth.from(state.selectedDate)
+        if (month != state.currentMonth) {
+            _uiState.update { it.copy(currentMonth = month) }
+            observeMonth(month)
+        }
+    }
+
     /** 前の月へ。升目の表示を変え、その月を購読し直す。 */
     fun showPreviousMonth() {
         val month = _uiState.value.currentMonth.minusMonths(1)
@@ -278,6 +313,8 @@ class CalendarViewModel @Inject constructor(
     /** 升目の日付を選ぶ。下の一覧を絞るだけなので、購読は張り直さない。 */
     fun selectDate(date: LocalDate) {
         _uiState.update { it.copy(selectedDate = date) }
+        // Step 85：週・日の表示で別の月へ進んだら、その月を読み直す（月の升目では選べるのが今の月だけなので何も起きない）
+        if (_uiState.value.viewMode != CalendarViewMode.MONTH) followSelectedMonth()
     }
 
 
@@ -301,8 +338,11 @@ class CalendarViewModel @Inject constructor(
 
         val zone = ZoneId.systemDefault()
 
-        val from = month.atDay(1).atStartOfDay(zone).toInstant()
-        val to = month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant()
+        // Step 85：月の升目と同じ 6 週分（日曜はじまり 42 日）を読む（Claude）。
+        //   週表示で月をまたぐ週（12/27〜1/2 など）も、どちらの月を読んでいても全部入るようにするため
+        val gridStart = month.atDay(1).minusDays((month.atDay(1).dayOfWeek.value % 7).toLong())
+        val from = gridStart.atStartOfDay(zone).toInstant()
+        val to = gridStart.plusDays(42).atStartOfDay(zone).toInstant()
 
         observeJob?.cancel()
 

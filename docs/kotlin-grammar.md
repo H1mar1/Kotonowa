@@ -2063,6 +2063,25 @@ GoogleMap(
 その画面の中でだけ使える係になる（外からは見えない）。周りの箱（`uiState` など）をそのまま読めるので、引数に渡し直さなくてよい。
 Step 84 では「行を書き換えてよいか」を、行のチェック（Step 38）と長押しの 2 か所で使うため、`when` を 1 か所にまとめた（2 か所に写すと、片方だけ直し忘れる）。
 
+
+### (193) 時間割を描く道具 — `BoxWithConstraints` ／ `Modifier.offset(x, y)` ／ `drawBehind { drawLine(…) }` ／ `pointerInput { detectTapGestures(onLongPress = { offset -> }) }` ／ `enum.entries`（2026-12-31、Step 85 で追記）
+
+Step 85 の週・日の時間割（`TimeGrid.kt`）は、ふつうの「縦に並べる・横に並べる」では作れない。予定の帯を**好きな高さ・好きな横位置**に置く必要があるため。
+
+| 道具 | 何をするか | 時間割での使い方 |
+|---|---|---|
+| `BoxWithConstraints { maxWidth }` | 中で「自分に使える幅・高さ」を知れる `Box` | 列の幅 `maxWidth` を重なりの数で割って、帯 1 本の幅にする |
+| `Modifier.offset(x = …, y = …)` | 本来の場所から、指定した分だけずらして置く | 10:30 の予定なら、上から `1 時間の高さ × 10.5` の所へ |
+| `drawBehind { drawLine(色, 始点, 終点) }` | 部品の後ろに、線や図形を直接描く | 1 時間ごとの横線（部品を 24 個置くより軽い） |
+| `pointerInput(…) { detectTapGestures(onLongPress = { offset -> }) }` | 押した**場所**（`offset`）まで受け取れる押し方の受付 | 押した高さ `offset.y` を 1 時間の高さで割って、何時の所かを出す |
+| `CalendarViewMode.entries` | enum の仲間を全部、並びで取り出す | 「月・週・日」のボタンを、enum の順に 3 つ作る |
+
+`combinedClickable`（§3-(149)）は「押された／長押しされた」しか分からない。**どこを押したか**が要るときは `pointerInput` を使う。
+帯（子）にも `combinedClickable` が付いているので、帯の上を長押ししたときは帯の係が先に受け取り、列（親）の「空きを長押し」には届かない。
+
+**`Dp` どうしの計算。** `HOUR_HEIGHT * 10.5f` や `maxWidth / 2` のように、`dp` の値はそのまま掛け算・割り算できる（答えも `dp`）。
+`drawBehind` の中だけは画面の点（px）で描くので、`HOUR_HEIGHT.toPx()` で点の数に直してから使う。
+
 ## §4 その他
 
 ### ⑮ `?:` — エルビス演算子

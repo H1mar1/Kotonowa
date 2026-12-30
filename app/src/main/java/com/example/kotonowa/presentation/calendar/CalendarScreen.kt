@@ -9,6 +9,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import java.time.LocalTime
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.ModalBottomSheet
@@ -96,6 +100,7 @@ fun CalendarScreen(
     onItemClick: (String) -> Unit,
     onQuickEdit: (String) -> Unit,          // Step 84：行・升目の長押しで、すばやく編集の小窓（id の予定を直す）
     onQuickCreate: (LocalDate) -> Unit,     // Step 84：予定の無い日の長押しで、その日に作る小窓
+    onQuickCreateAt: (LocalDate, LocalTime) -> Unit,   // Step 85：時間割の空きの長押しで、その日・その時刻から作る小窓
     onSetting: () -> Unit,
     onCreateCalendarClick: () -> Unit,     // ▼ のメニューの「＋ 新しいカレンダー」（Step 33-H）
     onManageCalendarsClick: () -> Unit,    // ▼ のメニューの「カレンダーの管理」（Step 33-H）
@@ -279,11 +284,61 @@ fun CalendarScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
+            // Step 85：月・週・日の切り替え（予定／タスクの切り替えと同じ部品。Claude）
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                CalendarViewMode.entries.forEachIndexed { index, mode ->
+                    SegmentedButton(
+                        selected = uiState.viewMode == mode,
+                        onClick = { viewModel.setViewMode(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = CalendarViewMode.entries.size),
+                    ) { Text(mode.label) }
+                }
+            }
+
+            // Step 85：週の頭（日曜。月の升目と同じ日曜はじまり）と、並べる日付
+            val weekStart = uiState.selectedDate.minusDays((uiState.selectedDate.dayOfWeek.value % 7).toLong())
+            val shownDays: List<LocalDate> = when (uiState.viewMode) {
+                CalendarViewMode.MONTH -> emptyList()
+                CalendarViewMode.WEEK -> (0L until 7L).map { weekStart.plusDays(it) }
+                CalendarViewMode.DAY -> listOf(uiState.selectedDate)
+            }
+
             MonthHeader(
-                month = uiState.currentMonth,
-                onPrevious = viewModel::showPreviousMonth,
-                onNext = viewModel::showNextMonth,
+                // Step 85：見出しと矢印の読み上げを、表示の種類に合わせる（Claude）
+                title = when (uiState.viewMode) {
+                    CalendarViewMode.MONTH -> "${uiState.currentMonth.year}年${uiState.currentMonth.monthValue}月"
+                    CalendarViewMode.WEEK -> {
+                        val end = weekStart.plusDays(6)
+                        "${weekStart.year}年${weekStart.monthValue}月${weekStart.dayOfMonth}日〜" +
+                            (if (end.monthValue != weekStart.monthValue) "${end.monthValue}月" else "") + "${end.dayOfMonth}日"
+                    }
+                    CalendarViewMode.DAY -> "${uiState.selectedDate.year}年" + uiState.selectedDate.format(SELECTED_DATE_FORMATTER)
+                },
+                unitLabel = uiState.viewMode.label,
+                onPrevious = viewModel::showPrevious,
+                onNext = viewModel::showNext,
             )
+
+            if (uiState.viewMode != CalendarViewMode.MONTH) {
+                // Step 85：週・日の時間割（Claude）。押したときの動きは月表示と同じ係を使う
+                TimeGrid(
+                    days = shownDays,
+                    items = uiState.items,
+                    selectedDate = uiState.selectedDate,
+                    canCreate = uiState.canEdit,
+                    // 週表示で日付を押したら、その日の日表示へ
+                    onDayClick = { day ->
+                        viewModel.selectDate(day)
+                        viewModel.setViewMode(CalendarViewMode.DAY)
+                    },
+                    onItemClick = { item -> onItemClick(item.id) },
+                    onItemLongClick = { item -> openQuickEdit(item) },
+                    onEmptyLongClick = { day, time -> onQuickCreateAt(day, time) },
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
 
             WeekdayHeader()
 
@@ -374,6 +429,7 @@ fun CalendarScreen(
                     }
                 }
             }
+            }   // Step 85：if (月表示でない) … else の終わり
 
 
         }
@@ -611,7 +667,8 @@ private fun ScheduleItemRowPreview() {
 
 @Composable
 private fun MonthHeader(
-    month: YearMonth,
+    title: String,
+    unitLabel: String,   // Step 85：矢印の読み上げ「前の月」「前の週」「前の日」の「月・週・日」
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
@@ -624,20 +681,20 @@ private fun MonthHeader(
         IconButton(onClick = onPrevious) {
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                contentDescription = "前の月",
+                contentDescription = "前の$unitLabel",
                 tint = MaterialTheme.colorScheme.primary,
             )
         }
 
         Text(
-            text = "${month.year}年${month.monthValue}月",
+            text = title,
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
         IconButton(onClick = onNext) {
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = "次の月",
+                contentDescription = "次の$unitLabel",
                 tint = MaterialTheme.colorScheme.primary,
             )
         }
@@ -793,7 +850,7 @@ private fun DayCell(
 private fun MonthHeaderPreview() {
     KotonowaTheme {
         Column {
-            MonthHeader(month = YearMonth.of(2026, 9), onPrevious = {}, onNext = {})
+            MonthHeader(title = "2026年9月", unitLabel = "月", onPrevious = {}, onNext = {})
             WeekdayHeader()
         }
     }
@@ -804,7 +861,7 @@ private fun MonthHeaderPreview() {
 private fun MonthGridPreview() {
     KotonowaTheme {
         Column {
-            MonthHeader(month = YearMonth.of(2026, 9), onPrevious = {}, onNext = {})
+            MonthHeader(title = "2026年9月", unitLabel = "月", onPrevious = {}, onNext = {})
             WeekdayHeader()
             MonthGrid(
                 month = YearMonth.of(2026, 9),

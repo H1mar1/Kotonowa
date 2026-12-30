@@ -4,6 +4,7 @@ import com.example.kotonowa.presentation.settings.theme.ThemeColorScreen
 import com.example.kotonowa.presentation.calendarlist.settings.CalendarSettingsScreen
 import com.example.kotonowa.presentation.settings.profile.ProfileScreen
 import java.time.LocalDate
+import java.time.LocalTime
 import com.example.kotonowa.domain.model.ChatRoomId
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,14 +56,15 @@ object Routes {
 
     // Step 84：長押しの「すばやく編集」の小窓。おまけの欄が 2 つ（直すときは itemId、新しく作るときは date）。
     //   欄の名前は作成・編集画面と同じなので、同じ頭脳（ScheduleEditViewModel）がそのまま受け取れる
-    const val QUICK_EDIT = "quick_edit?itemId={itemId}&date={date}"
+    const val QUICK_EDIT = "quick_edit?itemId={itemId}&date={date}&time={time}"
 
     // TODO(84-A-1) 直すときの住所。itemId を差し込む（date は付けない＝無し）
     //   お手本：すぐ上の scheduleEdit(date) の "schedule_edit?date=$date"（ここは quick_edit と itemId）
     fun quickEdit(itemId: String) = "quick_edit?itemId=$itemId"
 
-    // 新しく作るときの住所（Claude）。日付だけ差し込む
-    fun quickCreate(date: LocalDate) = "quick_edit?date=$date"
+    // 新しく作るときの住所（Claude）。日付と、あれば始まりの時刻（Step 85：時間割の空きを長押ししたとき。"09:00" の形）
+    fun quickCreate(date: LocalDate, time: LocalTime? = null) =
+        if (time == null) "quick_edit?date=$date" else "quick_edit?date=$date&time=$time"
 
     const val SCHEDULE_DETAIL = "schedule_detail/{itemId}"
 
@@ -255,6 +257,7 @@ fun KotonowaNavHost(
                 //   お手本：すぐ上の onItemClick（住所を作る〔係〕を scheduleDetail から 84-A-1 の quickEdit に）
                 onQuickEdit = { id -> navController.navigate(Routes.quickEdit(id)) },
                 onQuickCreate = { date -> navController.navigate(Routes.quickCreate(date)) },
+                onQuickCreateAt = { date, time -> navController.navigate(Routes.quickCreate(date, time)) },   // Step 85
                 onSetting = { navController.navigate(Routes.SETTING) },
                 onCreateCalendarClick = { navController.navigate(Routes.CALENDAR_CREATE) },
                 onManageCalendarsClick = { navController.navigate(Routes.CALENDAR_LIST) },
@@ -405,6 +408,7 @@ fun KotonowaNavHost(
             arguments = listOf(
                 navArgument("itemId") { type = NavType.StringType; nullable = true; defaultValue = null },
                 navArgument("date") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("time") { type = NavType.StringType; nullable = true; defaultValue = null },   // Step 85
             ),
             dialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) { entry ->
