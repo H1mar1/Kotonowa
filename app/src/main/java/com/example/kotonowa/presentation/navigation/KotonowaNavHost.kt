@@ -12,6 +12,9 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.kotonowa.presentation.calendar.edit.QuickEditSheet
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.kotonowa.presentation.auth.login.LoginScreen
@@ -49,6 +52,17 @@ object Routes {
     const val SCHEDULE_EDIT_ITEM = "schedule_edit/{itemId}"
 
     fun scheduleEditItem(itemId: String) = "schedule_edit/$itemId"
+
+    // Step 84：長押しの「すばやく編集」の小窓。おまけの欄が 2 つ（直すときは itemId、新しく作るときは date）。
+    //   欄の名前は作成・編集画面と同じなので、同じ頭脳（ScheduleEditViewModel）がそのまま受け取れる
+    const val QUICK_EDIT = "quick_edit?itemId={itemId}&date={date}"
+
+    // TODO(84-A-1) 直すときの住所。itemId を差し込む（date は付けない＝無し）
+    //   お手本：すぐ上の scheduleEdit(date) の "schedule_edit?date=$date"（ここは quick_edit と itemId）
+    fun quickEdit(itemId: String) = "quick_edit?itemId=$itemId"
+
+    // 新しく作るときの住所（Claude）。日付だけ差し込む
+    fun quickCreate(date: LocalDate) = "quick_edit?date=$date"
 
     const val SCHEDULE_DETAIL = "schedule_detail/{itemId}"
 
@@ -236,6 +250,11 @@ fun KotonowaNavHost(
                 // Step 57：選んでいた日付つきで作成画面を開く
                 onAddClick = { date -> navController.navigate(Routes.scheduleEdit(date)) },
                 onItemClick = { id -> navController.navigate(Routes.scheduleDetail(id)) },
+                // Step 84：長押しで、すばやく編集の小窓（直す／その日に作る）
+                // TODO(84-A-2) 誰の：地図の係〔箱〕navController の ／ 何をする：id を差し込んだすばやく編集の住所へ行く
+                //   お手本：すぐ上の onItemClick（住所を作る〔係〕を scheduleDetail から 84-A-1 の quickEdit に）
+                onQuickEdit = { id -> navController.navigate(Routes.quickEdit(id)) },
+                onQuickCreate = { date -> navController.navigate(Routes.quickCreate(date)) },
                 onSetting = { navController.navigate(Routes.SETTING) },
                 onCreateCalendarClick = { navController.navigate(Routes.CALENDAR_CREATE) },
                 onManageCalendarsClick = { navController.navigate(Routes.CALENDAR_LIST) },
@@ -259,6 +278,7 @@ fun KotonowaNavHost(
             TaskListScreen(
                 // TODO(47-E-9) 行が押されたら、そのタスクの詳細画面へ（HOME の onItemClick とまったく同じ 1 行）
                 onItemClick = { id -> navController.navigate(Routes.scheduleDetail(id)) },
+                onQuickEdit = { id -> navController.navigate(Routes.quickEdit(id)) },   // Step 84
                 bottomBar = {
                     MainBottomBar(
                         selected = MainTab.TASKS,
@@ -375,6 +395,32 @@ fun KotonowaNavHost(
                     navController.popBackStack()
                 }
 
+            )
+        }
+
+        // Step 84：すばやく編集の小窓（Claude）。dialog は「前の画面の上に重ねて出す」行き先（grammar §3-(192)）。
+        //   後ろにカレンダーが見えたまま、小窓だけが下から出る
+        dialog(
+            route = Routes.QUICK_EDIT,
+            arguments = listOf(
+                navArgument("itemId") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("date") { type = NavType.StringType; nullable = true; defaultValue = null },
+            ),
+            dialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) { entry ->
+            val itemId = entry.arguments?.getString("itemId")
+            val date = entry.arguments?.getString("date")
+            QuickEditSheet(
+                onSaved = { navController.popBackStack() },
+                onDismiss = { navController.popBackStack() },
+                // ［すべて編集］：小窓を閉じてから、今までの編集画面（直すとき）か作成画面（作るとき）へ
+                onOpenFullEditor = {
+                    navController.popBackStack()
+                    navController.navigate(
+                        if (itemId != null) Routes.scheduleEditItem(itemId)
+                        else Routes.scheduleEdit(date?.let { LocalDate.parse(it) } ?: LocalDate.now())
+                    )
+                },
             )
         }
 

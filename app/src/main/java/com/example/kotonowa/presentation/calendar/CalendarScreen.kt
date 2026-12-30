@@ -9,6 +9,12 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -88,6 +94,8 @@ fun CalendarScreen(
     // Step 57：「＋」が押されたら、選んでいる日付を渡す（作成画面がその日で開く）
     onAddClick: (LocalDate) -> Unit,
     onItemClick: (String) -> Unit,
+    onQuickEdit: (String) -> Unit,          // Step 84：行・升目の長押しで、すばやく編集の小窓（id の予定を直す）
+    onQuickCreate: (LocalDate) -> Unit,     // Step 84：予定の無い日の長押しで、その日に作る小窓
     onSetting: () -> Unit,
     onCreateCalendarClick: () -> Unit,     // ▼ のメニューの「＋ 新しいカレンダー」（Step 33-H）
     onManageCalendarsClick: () -> Unit,    // ▼ のメニューの「カレンダーの管理」（Step 33-H）
@@ -236,13 +244,35 @@ fun CalendarScreen(
         val zone = ZoneId.systemDefault()
         // Step 67：共有カレンダーの id → 名前の表（▼ のメニューに使っている一覧から作る。grammar §4-(173)。Claude）
         val sharedNames = uiState.calendars.associate { calendar -> calendar.id to calendar.name }
-        val dayItems = uiState.items.filter { item ->
+        // Step 84：ある日の予定・タスク（選んだ日の一覧と、升目の長押しの両方で使うので関数にした。Claude）
+        fun itemsOn(day: LocalDate): List<ScheduleItem> = uiState.items.filter { item ->
             val date = when (item) {
                 is ScheduleItem.Event -> item.startAt
                 is ScheduleItem.Task -> item.dueAt
             }.atZone(zone).toLocalDate()
-            date == uiState.selectedDate
+            date == day
         }
+        val dayItems = itemsOn(uiState.selectedDate)
+
+        // その行を書き換えてよいか（Step 38・55-F・67。行のチェックと長押しの両方で使うので関数にした。Claude）
+        fun rowCanEdit(item: ScheduleItem): Boolean {
+            val otherCalendarName = if (uiState.selectedCalendarId == null) sharedNames[item.calendarId] else null
+            return when {
+                item.linkedFrom != null -> item.linkedCalendarId in uiState.editableCalendarIds
+                otherCalendarName != null -> item.calendarId in uiState.editableCalendarIds
+                else -> uiState.canEdit
+            }
+        }
+
+        // Step 84：長押しされた予定を開く。書き換えてよく、写しでなければ小窓で直す。それ以外は今までどおり詳細画面
+        // TODO(84-A-5) 条件：この予定を書き換えてよい（rowCanEdit(item)）かつ 写しではない（item.linkedFrom が無し）
+        //   「かつ」は &&、「無し」は == null。お手本：上の rowCanEdit の中の item.linkedFrom != null（ここは逆の ==）
+        fun openQuickEdit(item: ScheduleItem) {
+            if (rowCanEdit(item) && item.linkedFrom == null) onQuickEdit(item.id) else onItemClick(item.id)
+        }
+
+        // Step 84：升目の長押しで予定が何件もあったとき、どれを直すか選ぶ小窓の日付（無し＝閉じている）
+        var chooserDate by rememberSaveable { mutableStateOf<LocalDate?>(null) }
 
         Column(
             modifier = modifier
@@ -263,6 +293,20 @@ fun CalendarScreen(
                 marksByDate = uiState.marksByDate,
                 taskLoadsByDate = uiState.taskLoadsByDate,
                 onDateClick = viewModel::selectDate,
+                // Step 84：升目の長押し。その日を選んでから、予定の件数で出し分ける
+                onDateLongClick = { date ->
+                    viewModel.selectDate(date)
+                    val items = itemsOn(date)
+                    // TODO(84-C-1) 件数で 3 つに分ける（条件だけの when。§5-(64)）
+                    //   0 件 … 書き換えてよいカレンダー（uiState.canEdit）なら、その日に作る小窓（呼び鈴 onQuickCreate に date を添える）
+                    //   1 件 … その 1 件（items.first()）を上の openQuickEdit で開く
+                    //   それ以外 … 選ぶ小窓を開く（箱 chooserDate に date を入れる）
+                    when {
+                        items.isEmpty() -> if (uiState.canEdit) onQuickCreate(date)
+                        items.size == 1 -> openQuickEdit(items.first())
+                        else -> chooserDate = date
+                    }
+                },
             )
 
             // Step 63-C：升目と一覧の間に区切り線と「12月18日(金)」の見出し（区切り線と見出しの形は Claude）
@@ -312,6 +356,9 @@ fun CalendarScreen(
                             ScheduleItemRow(
                                 item = item,
                                 onClick = { onItemClick(item.id) },
+                                // TODO(84-A-6) 長押しされたら：上の openQuickEdit に、この行の予定（item）を渡して呼ぶ
+                                //   お手本：すぐ上の onClick = { onItemClick(item.id) }（係と渡すものだけ違う）
+                                onLongClick = { openQuickEdit(item) },
                                 // Step 67：日時の後ろに「・school」のようにカレンダー名（タスク一覧 Step 47 と同じ引数）
                                 calendarName = otherCalendarName,
                                 onToggleCompleted = viewModel::toggleCompleted,
@@ -320,11 +367,8 @@ fun CalendarScreen(
                                 //   書き込めるカレンダーの集まり（uiState.editableCalendarIds）に入っているか。写しでなければ今までどおり uiState.canEdit
                                 //   if を答えを返す式として使う（§5-㊳）。「入っているか」は in（§4-(93)）
                                 // Step 67（Claude が when に組み替えた）：共有カレンダーのタスクなら、そのカレンダーに書き込めるか
-                                canEdit = when {
-                                    item.linkedFrom != null -> item.linkedCalendarId in uiState.editableCalendarIds
-                                    otherCalendarName != null -> item.calendarId in uiState.editableCalendarIds
-                                    else -> uiState.canEdit
-                                },
+                                // Step 84：中身は上の rowCanEdit へ引っ越した（長押しでも使うため。Claude）
+                                canEdit = rowCanEdit(item),
                             )
                         }
                     }
@@ -332,6 +376,30 @@ fun CalendarScreen(
             }
 
 
+        }
+
+        // Step 84：升目の長押しで予定が何件もあったとき、どれを直すか選ぶ小窓（Claude。grammar §3-(159)）
+        val chosen = chooserDate
+        if (chosen != null) {
+            ModalBottomSheet(onDismissRequest = { chooserDate = null }) {
+                Text(
+                    "${chosen.format(SELECTED_DATE_FORMATTER)}  どれを編集しますか？",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+                )
+                LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                    items(items = itemsOn(chosen), key = { item -> item.id }) { item ->
+                        ScheduleItemRow(
+                            item = item,
+                            onClick = { chooserDate = null; openQuickEdit(item) },
+                            onLongClick = { chooserDate = null; openQuickEdit(item) },
+                            onToggleCompleted = viewModel::toggleCompleted,
+                            canEdit = rowCanEdit(item),
+                            calendarName = if (uiState.selectedCalendarId == null) sharedNames[item.calendarId] else null,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -348,6 +416,7 @@ fun CalendarScreen(
 internal fun ScheduleItemRow(
     item: ScheduleItem,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,   // Step 84：長押し（すばやく編集）
     onToggleCompleted: (ScheduleItem.Task) -> Unit,
     // 完了チェックを押せるか（Step 38）。既定値は付けない（付けると渡し忘れてもビルドが通り、閲覧者でも押せるままになる）
     canEdit: Boolean,
@@ -367,7 +436,8 @@ internal fun ScheduleItemRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                // Step 84：押す・長押しの両方を受け取る（grammar §3-(149)。50-D の吹き出しと同じ）
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
                 .padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -530,6 +600,7 @@ private fun ScheduleItemRowPreview() {
                 ScheduleItemRow(
                     item = item,
                     onClick = {},
+                    onLongClick = {},
                     onToggleCompleted = {},
                     canEdit = true,   // Preview は編集できる人の見た目（Claude が記入済み）
                 )
@@ -603,6 +674,7 @@ private fun MonthGrid(
     marksByDate: Map<LocalDate, List<String>>,
     taskLoadsByDate: Map<LocalDate, TaskLoad>,   // Step 66
     onDateClick: (LocalDate) -> Unit,
+    onDateLongClick: (LocalDate) -> Unit,   // Step 84
     modifier: Modifier = Modifier,
 ) {
     val shift = month.atDay(1).dayOfWeek.value % 7
@@ -633,6 +705,9 @@ private fun MonthGrid(
                         // 今日より前の日か。期限切れの赤に使う（Claude）
                         isPast = date != null && date.isBefore(today),
                         onClick = { if (date != null) onDateClick(date) },
+                        // TODO(84-C-2) 長押しされたら：日付があれば（date が無しでなければ）onDateLongClick に date を添えて鳴らす
+                        //   お手本：すぐ上の onClick の 1 行（呼び鈴だけ違う）
+                        onLongClick = { if (date != null) onDateLongClick(date) },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -651,15 +726,17 @@ private fun DayCell(
     taskLoad: TaskLoad?,   // Step 66：その日が期限のタスクの量（無ければ null）
     isPast: Boolean,       // Step 66：今日より前の日か
     onClick: () -> Unit,
+    onLongClick: () -> Unit,   // Step 84
     modifier: Modifier = Modifier,
 ) {
-    TextButton(
-        onClick = onClick,
-        enabled = date != null,
-        // TextButton は押しやすさのために自前の上下余白（約 16dp）を持っている。
-        // 升目は高さを 56dp に固定しているので、その余白ぶんだけ中身が入りきらず点が切れる。
-        contentPadding = PaddingValues(0.dp),
-        modifier = modifier.height(60.dp),   // Step 66：棒の段のぶん 56 → 60dp（Claude）
+    // Step 84：TextButton は長押しを受け取れないので、押す・長押しの両方を受け取れる Box に替えた（Claude。grammar §3-(149)）。
+    //   TextButton だったときの「中身を真ん中に」「押せない升目」も Box と combinedClickable で同じにしてある
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .height(60.dp)   // Step 66：棒の段のぶん 56 → 60dp（Claude）
+            .clip(RoundedCornerShape(12.dp))
+            .combinedClickable(enabled = date != null, onClick = onClick, onLongClick = onLongClick),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             // 選択中の日だけ丸く塗る（B-3）。選択していない日も透明な Surface を置いたままにして、
@@ -745,6 +822,7 @@ private fun MonthGridPreview() {
                     LocalDate.of(2026, 9, 1) to TaskLoad(openCount = 2, doneCount = 0),
                 ),
                 onDateClick = {},
+                onDateLongClick = {},
             )
         }
     }
