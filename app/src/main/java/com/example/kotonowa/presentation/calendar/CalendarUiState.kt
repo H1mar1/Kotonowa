@@ -28,6 +28,9 @@ data class CalendarUiState(
 
     val selectedDate: LocalDate= LocalDate.now(),
 
+    /** Step 85：月・週・日のどの表示か（上の切り替えボタン）。最初は月 */
+    val viewMode: CalendarViewMode = CalendarViewMode.MONTH,
+
     /** 今表示しているカレンダーの名前。上のバーに出す。掲示板が白紙のときは個人（Step 33-C）。 */
     val calendarName: String = "マイカレンダー",
 
@@ -74,3 +77,10 @@ data class CalendarUiState(
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
 )
+
+/** Step 85：カレンダーの表示の種類（Claude） */
+enum class CalendarViewMode(val label: String) {
+    MONTH("月"),
+    WEEK("週"),
+    DAY("日"),
+}

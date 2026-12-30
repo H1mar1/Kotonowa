@@ -75,6 +75,10 @@ class ScheduleEditViewModel @Inject constructor(
     private val initialDate: LocalDate? =
         savedStateHandle.get<String>("date")?.let { LocalDate.parse(it) }
 
+    /** Step 85：時間割の空きを長押しして来たときの始まりの時刻（住所の &time=09:00。無ければ今までどおり） */
+    private val initialTime: LocalTime? =
+        savedStateHandle.get<String>("time")?.let { LocalTime.parse(it) }
+
     private var originalItem: ScheduleItem? = null
 
     /** Step 55-E：写しの編集で、「元の予定も書き換えますか？」の答えを待っている間の、入力どおりの写し（Claude が書いた） */
@@ -94,6 +98,11 @@ class ScheduleEditViewModel @Inject constructor(
                         dueDate = initialDate
                     )
                 }
+            }
+            // Step 85：時刻もあれば、そこから 1 時間（23 時台なら終わりは 23:59。日をまたぐと「開始 < 終了」の確かめに引っかかるため）
+            if (initialTime != null) {
+                val end = if (initialTime.hour == 23) LocalTime.of(23, 59) else initialTime.plusHours(1)
+                _uiState.update { it.copy(startTime = initialTime, endTime = end) }
             }
             // Step 82：作成するときは、掲示板に共有カレンダーが貼ってあれば非公開にできる（白紙＝マイカレンダーなら出さない。Claude）
             _uiState.update { it.copy(canBePrivate = selectedCalendarRepository.selected.value != null) }
