@@ -1,6 +1,11 @@
 package com.example.kotonowa.presentation.chat.room
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.size
+import com.example.kotonowa.presentation.common.openInGoogleMaps
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -450,6 +455,33 @@ private fun AttachmentCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // Step 81-F：場所があれば 📍 の 1 行。この行だけは押すと Google マップ（カードのほかの所は今までどおり詳細画面）（Claude）
+            val place = attachment.place
+            if (place != null) {
+                val context = LocalContext.current
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        // TODO(81-F-3) 押されたら：〔箱〕context に〔係〕openInGoogleMaps(place) を頼む（81-E-3 と同じ 1 行）
+                        .clickable(onClick = {context.openInGoogleMaps(place)}),
+                ) {
+                    Icon(
+                        Icons.Outlined.Place,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        place.name,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+            }
         }
     }
 }

@@ -13,6 +13,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material.icons.outlined.Schedule
+import com.example.kotonowa.presentation.common.openInGoogleMaps
+import com.example.kotonowa.domain.model.Place
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Edit
@@ -306,6 +312,33 @@ private fun DetailBody(
         // --- いつ ---
         DetailRow(icon = Icons.Outlined.Schedule, text = item.whenText())
 
+        // --- 場所（予定だけ。Step 81-E） ---
+        // TODO(81-E-1) この予定の場所。予定（Event）なら その place、タスクなら null
+        //   item の〔型〕は親の ScheduleItem で、place は子の Event にしか無い。「Event として読めれば」の as?（§4-(141)）で包み、その「あれば、その」?.place
+        //   形：(〔箱〕 as? 〔型〕)?.項目。〔型〕は ScheduleItem.Event
+        val place = (item as? ScheduleItem.Event)?.place
+        // TODO(81-E-2) 場所があるときだけ、行と地図を出す。誰の：上の〔箱〕place が ／ 何か：null でない
+        //   お手本：すぐ下のメモの if (description != null)
+        if (place != null) {
+            // Google マップを開くには「アプリの窓口」（Context）が要る。画面からは LocalContext.current でもらう（grammar §8-(187) の②）
+            val context = LocalContext.current
+            DetailRow(
+                icon = Icons.Outlined.Place,
+                text = place.name,
+                // TODO(81-E-3) 行が押されたら：〔箱〕context に〔係〕openInGoogleMaps(place) を頼む。押されたときにやるので { } で包む
+                //   お手本：Step 21 の onCheckedChange = { onToggleCompleted(item) }（§1-(78) の②）
+                onClick = {context.openInGoogleMaps(place)},
+            )
+            // TODO(81-E-4) 点（緯度・経度）があるときだけ小さな地図。誰の：〔箱〕place の ／ 何か：点がそろっているか（Place に Claude が書いた〔箱〕hasPoint）
+            if (place.hasPoint) {
+                PlaceMiniMap(
+                    place = place,
+                    onClick = { context.openInGoogleMaps(place) },   // 地図を押しても行と同じ（Claude）
+                    modifier = Modifier.padding(start = 40.dp),         // 行の文字の書き始めにそろえる（絵 24dp ＋ すき間 16dp）
+                )
+            }
+        }
+
         // --- リマインダー ---
         DetailRow(
             icon = Icons.Outlined.Notifications,
@@ -338,8 +371,13 @@ private fun DetailRow(
     text: String,
     icon: ImageVector? = null,
     leading: @Composable () -> Unit = {},
+    onClick: (() -> Unit)? = null,   // Step 81-E：押せる行（場所）。null なら押せない（今までの行）
 ) {
-    Row(verticalAlignment = Alignment.Top) {
+    Row(
+        verticalAlignment = Alignment.Top,
+        // 押せる行だけ clickable を付ける。押せる行は文字の右に「›」を出し、文字をテーマの色にする（Claude）
+        modifier = if (onClick != null) Modifier.fillMaxWidth().clickable(onClick = onClick) else Modifier,
+    ) {
         // 絵の幅を 24dp にそろえ、文字の書き始めを全部の行でそろえる
         Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
             if (icon != null) {
@@ -348,7 +386,19 @@ private fun DetailRow(
                 leading()
             }
         }
-        Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp))
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 16.dp).weight(1f, fill = onClick != null),
+        )
+        if (onClick != null) {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = "Google マップで開く",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -521,6 +571,7 @@ private val PREVIEW_EVENT = ScheduleItem.Event(
     endAt = Instant.parse("2026-08-14T06:00:00Z"),
     allDay = false,
     mark = "🏥",
+    place = Place(name = "渋谷駅", latitude = null, longitude = null),   // Step 81-E：Preview では地図が描けないので点なし（行だけ）
 )
 
 private val PREVIEW_TASK = ScheduleItem.Task(

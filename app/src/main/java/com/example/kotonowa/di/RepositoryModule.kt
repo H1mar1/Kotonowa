@@ -1,6 +1,8 @@
 package com.example.kotonowa.di
 
+import com.example.kotonowa.domain.repository.PlaceSearchRepository
 import com.example.kotonowa.domain.repository.ThemeColorRepository
+import com.example.kotonowa.data.local.GeocoderPlaceSearchRepository
 import com.example.kotonowa.data.local.ThemeColorRepositoryImpl
 import com.example.kotonowa.data.repository.ProfileRepositoryImpl
 import com.example.kotonowa.domain.repository.ProfileRepository
@@ -111,4 +113,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindThemeColorRepository(impl: ThemeColorRepositoryImpl): ThemeColorRepository
+
+    // TODO(81-D-2-a) Step 81：場所を探す窓口（約束 PlaceSearchRepository）に、実装 GeocoderPlaceSearchRepository を結びつける
+    //   すぐ上の 3 行と同じ形。関数の名前は bindPlaceSearchRepository
+    @Binds
+    @Singleton
+    abstract fun bindPlaceSearchRepository(impl: GeocoderPlaceSearchRepository): PlaceSearchRepository
 }

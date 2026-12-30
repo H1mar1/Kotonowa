@@ -1,6 +1,7 @@
 package com.example.kotonowa.data.repository
 
 import com.example.kotonowa.domain.model.ChatAttachment
+import com.example.kotonowa.domain.model.Place
 import com.example.kotonowa.domain.model.ChatMessage
 import com.example.kotonowa.domain.model.ChatRoomId
 import com.example.kotonowa.domain.model.DirectChat
@@ -42,6 +43,11 @@ private const val FIELD_ATT_TITLE = "title"
 private const val FIELD_ATT_IS_TASK = "isTask"
 private const val FIELD_ATT_AT = "at"
 private const val FIELD_ATT_ALL_DAY = "allDay"
+// Step 81：貼った予定の場所（写しの表の中の、もう 1 段の表 { name, latitude, longitude }。無ければ書かない）
+private const val FIELD_ATT_PLACE = "place"
+private const val FIELD_ATT_PLACE_NAME = "name"
+private const val FIELD_ATT_PLACE_LAT = "latitude"
+private const val FIELD_ATT_PLACE_LNG = "longitude"
 
 /** DM の部屋の書類（directChats/{chatId}）の名札（Step 51-C）。memberUids は CalendarRepositoryImpl の FIELD_MEMBER_UIDS を借りる */
 private const val FIELD_MEMBER_NAMES = "memberNames"
@@ -312,7 +318,24 @@ private fun DocumentSnapshot.toChatMessage(): ChatMessage = ChatMessage(
  * 貼った予定の写し → 保存用の表（Step 53）。ChatAttachment の拡張関数なので、中では itemId などを名前だけで書ける（§4-㊲。Calendar.toMap と同じ）。
  * 時刻は Instant のままでは保存できないので Date に変える（ScheduleRepositoryImpl の toMap と同じ。Firestore が Timestamp にしてくれる）。
  */
-private fun ChatAttachment.toMap(): Map<String, Any> = mapOf(
+private fun ChatAttachment.toMap(): Map<String, Any> = baseMap() + placeEntry()
+
+/**
+ * Step 81：場所があれば「FIELD_ATT_PLACE to 場所の表」の 1 組だけの Map、無ければ空の Map（Claude が書いた）。
+ * 無いときに null を書かないのは、ルールの「'place' in a（場所の欄があるか）」で、場所の無い写しを今までどおり通すため。
+ */
+private fun ChatAttachment.placeEntry(): Map<String, Any> {
+    val place = place ?: return emptyMap()
+    return mapOf(
+        FIELD_ATT_PLACE to mapOf(
+            FIELD_ATT_PLACE_NAME to place.name,
+            FIELD_ATT_PLACE_LAT to place.latitude,
+            FIELD_ATT_PLACE_LNG to place.longitude,
+        ),
+    )
+}
+
+private fun ChatAttachment.baseMap(): Map<String, Any> = mapOf(
     // TODO(53-B-1) 残りの 5 組を「名札 to 値」で（名札はファイルの上の FIELD_ATT_〇〇、値はこの写しの同じ名前の〔箱〕）
     //   すぐ下の時刻の 1 組だけは Claude が書いた（Date.from で変換が要るため）。ほかの 5 つはそのまま値を置けばよい
     FIELD_ATT_ITEM_ID to itemId,
@@ -339,6 +362,16 @@ private fun Map<*, *>.toChatAttachment(): ChatAttachment? {
     val isTask = this[FIELD_ATT_IS_TASK] as? Boolean ?: return null
     val at = (this[FIELD_ATT_AT] as? Timestamp)?.toDate()?.toInstant() ?: return null
     val allDay = this[FIELD_ATT_ALL_DAY] as? Boolean ?: return null
+    // Step 81：場所（無くてもよい。Step 81 より前に貼った写しにも無い）。読み方は ScheduleRepositoryImpl の toPlace と同じ（Claude）
+    val placeMap = this[FIELD_ATT_PLACE] as? Map<*, *>
+    val placeName = placeMap?.get(FIELD_ATT_PLACE_NAME) as? String
+    val place = if (placeName != null) {
+        Place(
+            name = placeName,
+            latitude = placeMap[FIELD_ATT_PLACE_LAT] as? Double,
+            longitude = placeMap[FIELD_ATT_PLACE_LNG] as? Double,
+        )
+    } else null
 
     return ChatAttachment(
         itemId = itemId,
@@ -347,6 +380,7 @@ private fun Map<*, *>.toChatAttachment(): ChatAttachment? {
         isTask = isTask,
         at = at,
         allDay = allDay,
+        place = place,
     )
 }
 

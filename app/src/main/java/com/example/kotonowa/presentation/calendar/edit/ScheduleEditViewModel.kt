@@ -10,6 +10,7 @@ import com.example.kotonowa.domain.model.toOriginalOf
 import com.example.kotonowa.domain.model.withoutLink
 import com.example.kotonowa.domain.repository.AuthRepository
 import com.example.kotonowa.domain.repository.CalendarRepository
+import com.example.kotonowa.domain.repository.PlaceSearchRepository
 import com.example.kotonowa.domain.repository.ReminderScheduler
 import com.example.kotonowa.domain.repository.ScheduleRepository
 import com.example.kotonowa.domain.repository.SelectedCalendarRepository
@@ -47,6 +48,7 @@ class ScheduleEditViewModel @Inject constructor(
     private val reminderScheduler: ReminderScheduler,
     private val selectedCalendarRepository: SelectedCalendarRepository, // 選択中のカレンダーの掲示板（Step 33-A）
     private val calendarRepository: CalendarRepository, // 入れられるカレンダーを集める（Step 55-D。Claude が足した）
+    private val placeSearchRepository: PlaceSearchRepository, // 場所の文字と地図上の点を行き来する窓口（Step 81-D-2。Claude が足した）
 ) : ViewModel() {
 
 
@@ -66,7 +68,8 @@ class ScheduleEditViewModel @Inject constructor(
      * Step 57：ホームで選んでいた日付（「＋」から来たときだけ。住所の ?date= から受け取る）。
      * 住所には "2026-12-14" の形の文字で入っているので、LocalDate.parse で日付に戻す（grammar §4-(167)）
      */
-    private val initialDate: LocalDate? = savedStateHandle.get<String>("date")?.let { LocalDate.parse(it) }
+    private val initialDate: LocalDate? =
+        savedStateHandle.get<String>("date")?.let { LocalDate.parse(it) }
 
     private var originalItem: ScheduleItem? = null
 
@@ -80,11 +83,20 @@ class ScheduleEditViewModel @Inject constructor(
         } else {
             // Step 57：選んでいた日付で開く。時刻は今までどおり（今の次の正時〜1 時間・期限は 23:59）。日付だけ差し替える
             if (initialDate != null) {
-                _uiState.update { it.copy(startDate = initialDate, endDate = initialDate, dueDate = initialDate) }
+                _uiState.update {
+                    it.copy(
+                        startDate = initialDate,
+                        endDate = initialDate,
+                        dueDate = initialDate
+                    )
+                }
             }
             // Step 55-D：作成するとき。置き場所は掲示板のカレンダー（無ければマイカレンダー）。まだ保存していないので、どれも「入っていない」
             val myUid = uid
-            if (myUid != null) loadLinkTargets(null, selectedCalendarRepository.selected.value?.id ?: myUid)
+            if (myUid != null) loadLinkTargets(
+                null,
+                selectedCalendarRepository.selected.value?.id ?: myUid
+            )
         }
     }
 
@@ -96,12 +108,19 @@ class ScheduleEditViewModel @Inject constructor(
         val myUid = uid ?: return
         viewModelScope.launch {
             val targets = runCatching {
-                findLinkTargets(calendarRepository, scheduleRepository, myUid, originalId, originalCalendarId)
+                findLinkTargets(
+                    calendarRepository,
+                    scheduleRepository,
+                    myUid,
+                    originalId,
+                    originalCalendarId
+                )
             }.getOrDefault(emptyList())   // 読めなくても予定の作成・編集はできるので、欄を出さないだけ
             _uiState.update { state ->
                 state.copy(
                     linkTargets = targets,
-                    checkedLinkIds = targets.filter { target -> target.alreadyLinked }.map { target -> target.calendarId }.toSet(),
+                    checkedLinkIds = targets.filter { target -> target.alreadyLinked }
+                        .map { target -> target.calendarId }.toSet(),
                 )
             }
         }
@@ -144,6 +163,13 @@ class ScheduleEditViewModel @Inject constructor(
                                 // TODO(65-B-3) 保存されていた印を入力欄に戻す（戻さないと、編集して保存したとき印が消える。55-E-1 と同じ不具合になる）
                                 //   お手本：2 行上の reminderMinutesBefore = item.reminderMinutesBefore
                                 mark = item.mark,
+                                // TODO(81-D-1-c) 保存されていた場所の文字を入力欄に戻す。場所が無い予定もあるので「無ければ空の文字」
+                                //   誰の：この予定（item）の場所（place）の名前（name）を。place は無いこともあるので「あれば、その」（§4-㊻）
+                                //   お手本：5 行上の description = item.description ?: ""
+                                placeName = item.place?.name ?: "",
+                                // 点も戻す（Claude）。戻さないと、編集して保存したときに点が消えて地図が出なくなる
+                                placeLatitude = item.place?.latitude,
+                                placeLongitude = item.place?.longitude,
 
                                 allDay = item.allDay,
                                 startDate = item.startAt.atZone(zone).toLocalDate(),
@@ -198,6 +224,100 @@ class ScheduleEditViewModel @Inject constructor(
 
     fun onAllDayChange(value: Boolean) {
         _uiState.update { it.copy(allDay = value) }
+    }
+
+    /**
+     * Step 81：場所の文字が打たれた。
+     * 文字を変えたら、前の点（🔍 や地図で決めた緯度・経度）は**消す**。
+     * 「渋谷駅」の点のまま「新宿駅」と打ち直すと、名前と地図のピンが食い違うため。
+     */
+    fun onPlaceNameChange(value: String) {
+        // TODO(81-D-1-b) 状態の箱を 3 つまとめて書き換える。placeName は打たれた value、点の 2 つ（placeLatitude / placeLongitude）は null
+        //   お手本：すぐ上の onDescriptionChange の中身。copy の ( ) の中に「項目名 = 値」を , で 3 つ並べる（§7-㉗）
+        // Step 81-D-2：前に探した結果の一言（placeSearchMessage）も消す（Claude が足した。文字が変わったら古い結果は当てはまらない）
+        _uiState.update { it.copy(placeName = value, placeLatitude = null, placeLongitude = null, placeSearchMessage = null) }
+    }
+
+    /**
+     * Step 81-D-2：🔍 が押された。入力欄の文字から、地図上の点を探す。
+     *
+     * 流れ：門番 →「探しています」を立てる → 窓口に頼む（待つ）→ 見つかった／見つからない／失敗 で状態を書き換える。
+     * save() と同じ形（門番 → isSaving → launch → onSuccess / onFailure）。
+     */
+    fun searchPlace() {
+        val state = _uiState.value
+        val name = state.placeName.trim()
+        // TODO(81-D-2-c) 門番。「文字が空（空白だけ）」か「もう探している途中」なら、何もせずに帰る
+        //   〔箱〕name が空か：name.isBlank() ／ 探している途中か：〔箱〕state の isSearchingPlace。2 つを「または」（||）でつなぐ
+        //   お手本：save() の先頭の門番 if (state.isSaving) return（1 行で完結させる。Step 50-C の ⚠️）
+        if (name.isBlank() || state.isSearchingPlace) return
+
+        _uiState.update { it.copy(isSearchingPlace = true, placeSearchMessage = null) }
+        viewModelScope.launch {
+            placeSearchRepository.findPoint(name)
+                .onSuccess { place ->
+                    _uiState.update {
+                        when {
+                            // 探している間に文字が打ち直されたら、古い答えは捨てる（今の欄の文字の点ではないため。Claude）
+                            it.placeName.trim() != name -> it.copy(isSearchingPlace = false)
+                            place == null -> it.copy(isSearchingPlace = false, placeSearchMessage = "地図で見つかりませんでした。文字だけで保存できます")
+                            // TODO(81-D-2-d) 見つかった。点の 2 つの箱に、見つかった場所カード（place）の緯度・経度を入れ、「探しています」を下ろす
+                            //   誰の：〔箱〕place の latitude / longitude ／ 下ろす：isSearchingPlace は「いいえ」
+                            //   お手本：すぐ上の行の it.copy(…)。「項目名 = 値」を , で 3 つ並べる（§7-㉗）
+                            else -> it.copy(placeLatitude = place.latitude, placeLongitude = place.longitude, isSearchingPlace = false)
+                        }
+                    }
+                }
+                .onFailure {
+                    _uiState.update { it.copy(isSearchingPlace = false, placeSearchMessage = "場所を探せませんでした。通信を確かめてください") }
+                }
+        }
+    }
+
+    /** Step 81-D-3：［🗺 地図で選ぶ］が押された。小窓を開き、ピンは「今決まっている点」から始める（無ければピンなし） */
+    fun openPlacePicker() {
+        // TODO(81-D-3-b) 状態の箱を 3 つまとめて書き換える
+        //   isPlacePickerOpen は「はい」、pickerLatitude には今決まっている点の緯度（it.placeLatitude）、pickerLongitude には経度（it.placeLongitude）
+        //   お手本：onPlaceNameChange の中身（copy の ( ) に「項目名 = 値」を , で並べる。§7-㉗）。今回は値の側に it. が付く
+        _uiState.update { it.copy(isPlacePickerOpen = true, pickerLatitude = it.placeLatitude, pickerLongitude = it.placeLongitude) }
+    }
+
+    /** Step 81-D-3：地図が押された。ピンをそこへ動かすだけ（まだ決めない） */
+    fun onPickerPointChange(latitude: Double, longitude: Double) {
+        // TODO(81-D-3-c) ピンの 2 つの箱（pickerLatitude / pickerLongitude）を、押された所（引数の latitude / longitude）にする
+        //   お手本：すぐ上の openPlacePicker（今度は 2 つ。値は it. ではなく、この係が受け取った〔箱〕）
+        _uiState.update { it.copy(pickerLatitude = latitude, pickerLongitude = longitude) }
+    }
+
+    /** Step 81-D-3：× ／ 端末の「戻る」。小窓を閉じるだけ。決まった点（placeLatitude / placeLongitude）は変えない（Claude） */
+    fun dismissPlacePicker() {
+        _uiState.update { it.copy(isPlacePickerOpen = false) }
+    }
+
+    /**
+     * Step 81-D-3：［この場所にする］。ピンを「決まった点」にし、住所の文字を逆に引いて欄に入れる。
+     * 文字の引き当てには時間がかかるので、その間は 🔍 と同じく欄の右をぐるぐるにする（isSearchingPlace）。
+     */
+    fun confirmPickedPlace() {
+        val state = _uiState.value
+        val latitude = state.pickerLatitude ?: return     // ピンが無いのに押された（ボタンは押せないはず）なら何もしない
+        val longitude = state.pickerLongitude ?: return
+        _uiState.update { it.copy(isPlacePickerOpen = false, isSearchingPlace = true, placeSearchMessage = null) }
+        viewModelScope.launch {
+            // TODO(81-D-3-d) 住所の文字を逆に引く。誰の：場所を探す窓口〔箱〕placeSearchRepository の ／ 何をする：〔係〕findName( , ) に緯度・経度を渡す
+            //   答えは Result<String?>（封筒）。ここでは失敗しても止めず、文字が引けなかった扱い（null）にしたいので、最後に .getOrNull()（Step 59-B と同じ）
+            //   お手本：searchPlace() の placeSearchRepository.findPoint(name)
+            val name: String? = placeSearchRepository.findName(latitude,longitude).getOrNull()
+            _uiState.update {
+                it.copy(
+                    // 住所が引けなければ、今の欄の文字を残す。欄も空なら「地図で選んだ場所」（Claude）
+                    placeName = name ?: it.placeName.ifBlank { "地図で選んだ場所" },
+                    placeLatitude = latitude,
+                    placeLongitude = longitude,
+                    isSearchingPlace = false,
+                )
+            }
+        }
     }
 
     /** Step 65：印が選ばれた（value が null なら「印なし（●）」が選ばれた） */
@@ -325,6 +445,9 @@ class ScheduleEditViewModel @Inject constructor(
                     allDay = state.allDay,
                     // TODO(65-B-4) 選んだ印を予定に入れる。お手本：すぐ上の allDay = state.allDay
                     mark = state.mark,
+                    // TODO(81-D-1-d) 入力欄の場所を予定に入れる。誰の：状態（state）に ／ 何をする：〔係〕toPlace() で場所カードにしてもらう
+                    //   toPlace() は ScheduleEditUiState.kt のいちばん下に Claude が書いた（文字が空なら null を返す）
+                    place = state.toPlace(),
                     // Step 55-E：写しを編集しているなら印を引き継ぐ（作り直すと既定値 null になり、黙ってつながりが切れる。Claude が書いた）
                     linkedFrom = original?.linkedFrom,
                     linkedCalendarId = original?.linkedCalendarId,
@@ -353,7 +476,7 @@ class ScheduleEditViewModel @Inject constructor(
 
             // Step 55-E：写しの編集なら、すぐには保存せず「元の予定も書き換えますか？」を聞く（答えは saveCopy で受け取る）
             // TODO(55-E-4) 聞く条件：編集前の予定（original）が写しか ＝ その linkedFrom が無しでないか（original 自体が null かもしれないので ?.）
-            if (original ?. linkedFrom != null) {
+            if (original?.linkedFrom != null) {
                 pendingCopy = item
                 _uiState.update { it.copy(isSaving = false, isOverwriteDialogOpen = true) }
                 return@launch   // launch の { } だけを抜ける（grammar §2 の return@launch。loadTitle と同じ）
@@ -386,6 +509,7 @@ class ScheduleEditViewModel @Inject constructor(
                 }
         }
     }
+
     /**
      * 「元の予定も書き換えますか？」に答えた（Step 55-E）。
      *
@@ -397,7 +521,13 @@ class ScheduleEditViewModel @Inject constructor(
     fun saveCopy(overwriteOriginal: Boolean) {
         val copy = pendingCopy ?: return
         val from = copy.linkedFrom ?: return
-        _uiState.update { it.copy(isOverwriteDialogOpen = false, isSaving = true, errorMessage = null) }
+        _uiState.update {
+            it.copy(
+                isOverwriteDialogOpen = false,
+                isSaving = true,
+                errorMessage = null
+            )
+        }
 
         viewModelScope.launch {
             val result: Result<Unit> = if (overwriteOriginal) {
@@ -426,7 +556,12 @@ class ScheduleEditViewModel @Inject constructor(
                     _uiState.update { it.copy(isSaving = false, isSaved = true) }
                 }
                 .onFailure {
-                    _uiState.update { it.copy(isSaving = false, errorMessage = "保存できていません") }
+                    _uiState.update {
+                        it.copy(
+                            isSaving = false,
+                            errorMessage = "保存できていません"
+                        )
+                    }
                 }
         }
     }

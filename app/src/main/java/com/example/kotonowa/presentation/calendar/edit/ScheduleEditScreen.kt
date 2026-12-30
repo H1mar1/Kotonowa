@@ -6,6 +6,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -95,6 +104,14 @@ fun ScheduleEditScreen(
         onItemTypeChange = viewModel::onItemTypeChange,
         onTitleChange = viewModel::onTitleChange,
         onDescriptionChange = viewModel::onDescriptionChange,
+        onPlaceNameChange = viewModel::onPlaceNameChange,   // Step 81（Claude）
+        // TODO(81-D-2-e) 🔍 が押されたら：頭脳の searchPlace を、見た目係にそのまま手渡す（すぐ上の行と同じ形）
+        onPlaceSearch = viewModel::searchPlace,
+        // Step 81-D-3（Claude。上の行と同じ形）
+        onPlacePickerOpen = viewModel::openPlacePicker,
+        onPickerPointChange = viewModel::onPickerPointChange,
+        onPlacePickerConfirm = viewModel::confirmPickedPlace,
+        onPlacePickerDismiss = viewModel::dismissPlacePicker,
         onAllDayChange = viewModel::onAllDayChange,
         // TODO(65-B-5) 印が選ばれたら：頭脳の onMarkChange を、見た目係にそのまま手渡す（すぐ上の行と同じ形）
         onMarkChange = viewModel::onMarkChange,
@@ -138,6 +155,12 @@ private fun ScheduleEditContent(
     onItemTypeChange: (ScheduleItemType) -> Unit,
     onTitleChange: (String) -> Unit,
     onDescriptionChange: (String) -> Unit,
+    onPlaceNameChange: (String) -> Unit,   // Step 81（Claude）
+    onPlaceSearch: () -> Unit,             // Step 81-D-2（Claude）
+    onPlacePickerOpen: () -> Unit,         // Step 81-D-3（Claude。ここから 4 つ）
+    onPickerPointChange: (Double, Double) -> Unit,
+    onPlacePickerConfirm: () -> Unit,
+    onPlacePickerDismiss: () -> Unit,
     onAllDayChange: (Boolean) -> Unit,
     onMarkChange: (String?) -> Unit,   // Step 65（Claude）
     onStartDateClick: () -> Unit,
@@ -230,6 +253,61 @@ private fun ScheduleEditContent(
                     label = { Text("メモ") },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                // Step 81：場所（予定だけ。印と同じ）。入力欄の左に 📍 の絵（Claude）
+                if (uiState.itemType == ScheduleItemType.EVENT) {
+                    OutlinedTextField(
+                        // TODO(81-D-1-e) 欄に出す今の文字と、打たれたときに鳴らす呼び鈴
+                        //   お手本：すぐ上のメモの欄の value / onValueChange の 2 行（どちらも「場所」のものに替える）
+                        value = uiState.placeName,
+                        onValueChange = onPlaceNameChange,
+                        label = { Text("場所") },
+                        placeholder = { Text("例：渋谷駅、〇〇市△△1-2-3") },
+                        leadingIcon = { Icon(Icons.Outlined.Place, contentDescription = null) },
+                        // Step 81-D-2：欄の右の 🔍（Claude）。探している間はぐるぐる
+                        trailingIcon = {
+                            if (uiState.isSearchingPlace) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            } else {
+                                IconButton(
+                                    // TODO(81-D-2-f) 押されたら鳴らす呼び鈴と、押せるか
+                                    //   onClick：上で受け取った〔呼び鈴〕onPlaceSearch（( ) を付けずに渡す。§★）
+                                    //   enabled：欄の文字（uiState.placeName）が空でないとき。「空でない」は isNotBlank()（49-D の［送信］と同じ）
+                                    onClick = onPlaceSearch,
+                                    enabled = uiState.placeName.isNotBlank(),
+                                ) {
+                                    Icon(Icons.Outlined.Search, contentDescription = "地図で場所を探す")
+                                }
+                            }
+                        },
+                        // キーボードの右下を「検索」にして、押したら 🔍 と同じことをする（Claude。grammar §3-(189)）
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { onPlaceSearch() }),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    // 欄の下の一言（Claude）。点が決まっていれば「見つかった」、探した結果の一言があればそれ
+                    when {
+                        uiState.placeLatitude != null && uiState.placeLongitude != null -> Text(
+                            text = "📍 地図の場所が見つかりました",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        uiState.placeSearchMessage != null -> Text(
+                            text = uiState.placeSearchMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    // Step 81-D-3：［🗺 地図で選ぶ］（Claude）。探している間は押せない
+                    OutlinedButton(
+                        // TODO(81-D-3-e) 押されたら鳴らす〔呼び鈴〕。上で受け取った onPlacePickerOpen（( ) を付けずに渡す）
+                        onClick = onPlacePickerOpen,
+                        enabled = !uiState.isSearchingPlace,
+                    ) {
+                        Icon(Icons.Outlined.Map, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text("地図で選ぶ", modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
             }
 
             // --- まとまり 2：日時 ---
@@ -431,6 +509,17 @@ private fun ScheduleEditContent(
 
         null -> {}
     }
+
+    // Step 81-D-3：「地図で選ぶ」の小窓（Claude）。日付のダイアログと同じく Column の外に置く
+    if (uiState.isPlacePickerOpen) {
+        PlacePickerDialog(
+            latitude = uiState.pickerLatitude,
+            longitude = uiState.pickerLongitude,
+            onPointChange = onPickerPointChange,
+            onConfirm = onPlacePickerConfirm,
+            onDismiss = onPlacePickerDismiss,
+        )
+    }
 }
 
 /** Step 72：まとまり 1 つ分の面（Claude）。角の丸い、背景より少し濃い面の中に縦に並べる */
@@ -596,6 +685,12 @@ private fun ScheduleEditContentPreview() {
             onItemTypeChange = {},
             onTitleChange = {},
             onDescriptionChange = {},
+            onPlaceNameChange = {},
+            onPlaceSearch = {},
+            onPlacePickerOpen = {},
+            onPickerPointChange = { _, _ -> },
+            onPlacePickerConfirm = {},
+            onPlacePickerDismiss = {},
             onAllDayChange = {},
             onMarkChange = {},
             onStartDateClick = {},

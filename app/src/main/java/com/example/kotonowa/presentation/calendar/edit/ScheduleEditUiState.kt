@@ -1,5 +1,6 @@
 package com.example.kotonowa.presentation.calendar.edit
 
+import com.example.kotonowa.domain.model.Place
 import com.example.kotonowa.presentation.calendar.LinkTarget
 import java.time.LocalDate
 import java.time.LocalTime
@@ -48,7 +49,7 @@ data class ScheduleEditUiState(
     val description: String = "",
     val allDay: Boolean = false,
 
-    val isLoading: Boolean=false,
+    val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val isSaved: Boolean = false,
     val errorMessage: String? = null,
@@ -70,7 +71,31 @@ data class ScheduleEditUiState(
     // Step 65：升目に出す印（絵文字 1 つ）。null ＝ 選んでいない（「●」）。予定だけで使う
     // TODO(65-B-1) 印の箱。名前は mark、中身は「文字、または無し」、既定値は null
     //   お手本：すぐ上の reminderMinutesBefore の 1 行（型だけ String? に）
-    val mark: String?=null,
+    val mark: String? = null,
+
+    // Step 81：場所（予定だけ）。入力欄の文字と、地図上の点（緯度・経度）を別々に持つ
+    //   placeName      … 入力欄の文字。空なら「場所なし」として保存する（description の "" と同じ考え方）
+    //   placeLatitude  … 点の緯度。🔍（81-D-2）や地図（81-D-3）で決まる。まだ無ければ null（Claude）
+    //   placeLongitude … 点の経度（同上。Claude）
+    // TODO(81-D-1-a) 場所の文字の箱。名前は placeName、中身は文字、既定値は空の文字
+    //   お手本：上の val description: String = "",
+    val placeName: String = "",
+    val placeLatitude: Double? = null,
+    val placeLongitude: Double? = null,
+    // Step 81-D-2：🔍 で点を探しているところか（探している間は 🔍 を押せなくする。二度押し防止。Step 17 の isSaving と同じ考え方）
+    // TODO(81-D-2-b) 探しているかの箱。名前は isSearchingPlace、はい／いいえ、既定値は「いいえ」
+    //   お手本：上の val isSaving: Boolean = false,
+    val isSearchingPlace: Boolean = false,
+    // 探した結果の一言（「見つかりませんでした」など）。null ＝ 何も出さない（Claude）
+    val placeSearchMessage: String? = null,
+    // Step 81-D-3：「地図で選ぶ」の小窓が開いているか（リマインダーのメニューの isReminderMenuOpen と同じ考え方）
+    // TODO(81-D-3-a) 開いているかの箱。名前は isPlacePickerOpen、はい／いいえ、既定値は「いいえ」
+    //   お手本：下の val isReminderMenuOpen: Boolean = false,
+    val isPlacePickerOpen: Boolean = false,
+    // 小窓の中で今立っているピン。［この場所にする］を押すまでは placeLatitude / placeLongitude（決まった点）とは別に持つ（Claude）。
+    //   別にしておくと、× で閉じたとき「決まった点」がそのまま残る
+    val pickerLatitude: Double? = null,
+    val pickerLongitude: Double? = null,
 
     /**
      * リマインダーの選択メニューが開いているか。
@@ -106,3 +131,11 @@ data class ScheduleEditUiState(
     val isEditMode: Boolean = false,
 
     )
+
+/**
+ * Step 81：入力欄の場所を、予定に入れる場所カード（Place）にする（Claude が書いた）。save() から呼ぶ。
+ * 文字が空（空白だけも）なら「場所なし」（null）。点は入力欄とは別の箱から、そのまま持っていく。
+ */
+fun ScheduleEditUiState.toPlace(): Place? =
+    if (placeName.isBlank()) null
+    else Place(name = placeName.trim(), latitude = placeLatitude, longitude = placeLongitude)

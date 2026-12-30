@@ -476,6 +476,7 @@ export const sendInvite = onCall(async (request): Promise<{ result: SendInviteRe
 const LINKED_CONTENT_FIELDS = [
   "type", "title", "description", "startAt", "endAt", "allDay", "dueAt", "isCompleted", "sortAt", "updatedAt", "updatedBy",
   "mark", // Step 65：升目の印。元の印を変えたら写しにも書き写す（印だけ変えても「編集しました」の通知が届く）
+  "place", // Step 81：予定の場所（{ name, latitude, longitude } の表）。元の場所を変えたら写しにも書き写す
 ];
 
 /** 2 つの値が同じか。時刻（Timestamp）は === では比べられないので isEqual を使う */
@@ -483,7 +484,20 @@ function sameValue(a: unknown, b: unknown): boolean {
   if (a && typeof a === "object" && "isEqual" in a && typeof (a as { isEqual: unknown }).isEqual === "function") {
     return (a as { isEqual: (o: unknown) => boolean }).isEqual(b);
   }
+  // Step 81：表（場所の { name, latitude, longitude } など）は、=== だと「同じ中身の別の表」を違うと判定してしまう。
+  // そのままだと、場所の付いた予定はリマインダーを直しただけでも「編集しました」の通知と書き写しが走る。
+  // 名札がそろっていて、名札ごとの中身も同じなら「同じ」とする（中身にまた表があっても、同じ考え方でたどる）
+  if (isPlainObject(a) && isPlainObject(b)) {
+    const keysA = Object.keys(a);
+    const keysB = Object.keys(b);
+    return keysA.length === keysB.length && keysA.every((key) => key in b && sameValue(a[key], b[key]));
+  }
   return a === b;
+}
+
+/** Step 81：ふつうの表（{ … }）か。Timestamp などの Firestore の型や、並び（配列）は含めない */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
 }
 
 /**
